@@ -1,0 +1,57 @@
+package com.serpentsfeast.frontend.model;
+
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+public class Snake {
+    private final Deque<Position> body = new ArrayDeque<>();
+    private Direction direction = Direction.RIGHT;
+    private boolean growNext = false;
+
+    public Snake(Position start) {
+        body.addLast(start);
+        body.addLast(new Position(start.x() - 1, start.y()));
+        body.addLast(new Position(start.x() - 2, start.y()));
+    }
+
+    public void setDirection(Direction d) {
+        if (d != direction.opposite()) {
+            direction = d;
+        }
+    }
+
+    public void move() {
+        body.addFirst(getHead().move(direction));
+        if (growNext) {
+            growNext = false;
+        } else {
+            body.removeLast();
+        }
+    }
+
+    public void grow() {
+        growNext = true;
+    }
+
+    public Position getHead() {
+        return body.peekFirst();
+    }
+
+    public Iterable<Position> getBody() {
+        return body;
+    }
+
+    public boolean occupies(Position p) {
+        return body.contains(p);
+    }
+
+    public boolean hitsItself() {
+        Position head = getHead();
+        int count = 0;
+        for (Position p : body) {
+            if (p.equals(head)) count++;
+        }
+        return count > 1;
+    }
+}
