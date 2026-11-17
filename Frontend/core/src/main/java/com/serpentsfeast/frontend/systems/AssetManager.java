@@ -23,12 +23,12 @@ public class AssetManager {
     }
 
     private void loadAssets() {
-        putTexture("apple", "element/elementApple.jpg", "element/elementApple.png");
-        putTexture("bomb", "element/elementBomb.jpg", "element/elementBomb.png");
-        putTexture("stone", "element/elementStone.jpg", "element/elementStone.png");
-        putTexture("boost", "element/elementBoost.jpg", "element/elementBoost.png");
-        putTexture("shrink", "element/elementBodyShrinkage.jpg", "element/elementBodyShrinkage.png");
-        putTexture("slow", "element/elementTimeSlowsDown.jpg", "element/elementTimeSlowsDown.png");
+        putTexture("apple", "element/elementApple.png", "element/elementApple.jpg");
+        putTexture("bomb", "element/elementBomb.png", "element/elementBomb.jpg");
+        putTexture("stone", "element/elementStone.png", "element/elementStone.jpg");
+        putTexture("boost", "element/elementBoost.png", "element/elementBoost.jpg");
+        putTexture("shrink", "element/elementBodyShrinkage.png", "element/elementBodyShrinkage.jpg");
+        putTexture("slow", "element/elementTimeSlowsDown.png", "element/elementTimeSlowsDown.jpg");
     }
 
     private void putTexture(String key, String... candidatePaths) {

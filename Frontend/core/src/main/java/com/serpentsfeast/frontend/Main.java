@@ -37,7 +37,7 @@ public class Main extends ApplicationAdapter {
         if (gamePanel != null) {
             gamePanel.dispose();
         }
-        snake = new Snake(new Position(10, 10));
+        snake = new Snake(new Position(8, 6));
         gamePanel = new GamePanel(snake);
     }
 
@@ -53,8 +53,8 @@ public class Main extends ApplicationAdapter {
 
         // Render HUD skor & panduan di atas arena
         batch.begin();
-        font.draw(batch, "Score: " + gamePanel.getScore() + (gamePanel.isGameOver() ? "  [GAME OVER - Press R to Restart]" : ""), 20, 460);
-        font.draw(batch, "WASD / Arrows: Move   |   [M] Mute   |   [1-5] Test SFX", 20, 435);
+        font.draw(batch, "Score: " + gamePanel.getScore() + (gamePanel.isGameOver() ? "  [GAME OVER - Press R to Restart]" : ""), GamePanel.OFFSET_X, 460);
+        font.draw(batch, "WASD / Arrows: Move   |   [M] Mute   |   [1-5] Test SFX", GamePanel.OFFSET_X, 435);
         batch.end();
     }
 
