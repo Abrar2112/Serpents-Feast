@@ -16,8 +16,10 @@ import com.serpentsfeast.frontend.systems.AssetManager;
 
 public class GamePanel {
     private static final int TILE_SIZE = 32;
-    private static final int GRID_COLS = 20;
-    private static final int GRID_ROWS = 15;
+    private static final int GRID_COLS = 18;
+    private static final int GRID_ROWS = 12;
+    public static final int OFFSET_X = 32;
+    public static final int OFFSET_Y = 24;
 
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
@@ -25,18 +27,18 @@ public class GamePanel {
 
     private final Apple apple = new Apple(new Position(5, 5));
     private final MovingObstacle movingStone = new MovingObstacle(
-            new Position(6, 10),
+            new Position(6, 9),
             Direction.RIGHT,
             0.35f,
             0, GRID_COLS - 1,
             0, GRID_ROWS - 1
     );
 
-    private Position stonePos = new Position(10, 8);
-    private Position bombPos = new Position(3, 12);
-    private Position boostPos = new Position(15, 6);
-    private Position shrinkPos = new Position(8, 3);
-    private Position slowPos = new Position(14, 11);
+    private Position stonePos = new Position(10, 7);
+    private Position bombPos = new Position(3, 9);
+    private Position boostPos = new Position(14, 5);
+    private Position shrinkPos = new Position(7, 3);
+    private Position slowPos = new Position(13, 8);
 
     private float moveTimer = 0f;
     private float moveInterval = 0.15f;
@@ -142,8 +144,27 @@ public class GamePanel {
     }
 
     public void render() {
-        Gdx.gl.glClearColor(0.12f, 0.14f, 0.12f, 1f);
+        Gdx.gl.glClearColor(0.08f, 0.09f, 0.08f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+        float arenaX = OFFSET_X;
+        float arenaY = OFFSET_Y;
+        float arenaWidth = GRID_COLS * TILE_SIZE;
+        float arenaHeight = GRID_ROWS * TILE_SIZE;
+        float borderWidth = 4f;
+
+        // Render background arena bermain & dinding border
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        shapeRenderer.setColor(0.14f, 0.17f, 0.14f, 1f);
+        shapeRenderer.rect(arenaX, arenaY, arenaWidth, arenaHeight);
+
+        // Border walls
+        shapeRenderer.setColor(0.45f, 0.58f, 0.45f, 1f);
+        shapeRenderer.rect(arenaX - borderWidth, arenaY - borderWidth, borderWidth, arenaHeight + borderWidth * 2);
+        shapeRenderer.rect(arenaX + arenaWidth, arenaY - borderWidth, borderWidth, arenaHeight + borderWidth * 2);
+        shapeRenderer.rect(arenaX - borderWidth, arenaY - borderWidth, arenaWidth + borderWidth * 2, borderWidth);
+        shapeRenderer.rect(arenaX - borderWidth, arenaY + arenaHeight, arenaWidth + borderWidth * 2, borderWidth);
+        shapeRenderer.end();
 
         AssetManager assets = AssetManager.getInstance();
 
@@ -166,14 +187,14 @@ public class GamePanel {
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
         shapeRenderer.setColor(gameOver ? 0.85f : 0.2f, gameOver ? 0.2f : 0.85f, 0.3f, 1f);
         for (Position segment : snake.getBody()) {
-            shapeRenderer.rect(segment.x() * TILE_SIZE, segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            shapeRenderer.rect(OFFSET_X + segment.x() * TILE_SIZE, OFFSET_Y + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         }
         shapeRenderer.end();
     }
 
     private void drawElement(Texture texture, Position pos) {
         if (texture != null && pos != null) {
-            batch.draw(texture, pos.x() * TILE_SIZE, pos.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            batch.draw(texture, OFFSET_X + pos.x() * TILE_SIZE, OFFSET_Y + pos.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         }
     }
 
