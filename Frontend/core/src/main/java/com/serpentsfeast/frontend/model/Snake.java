@@ -30,6 +30,15 @@ public class Snake {
         }
     }
 
+    // Fitur Power-Up Shrink diaktifkan
+    public void shrink(int amount) {
+        for (int i = 0; i < amount; i++) {
+            if (body.size() > 2) { // Sisakan minimal kepala + 1 segmen tubuh
+                body.removeLast();
+            }
+        }
+    }
+
     public void grow() {
         growNext = true;
     }
