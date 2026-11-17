@@ -45,7 +45,7 @@ public class Main extends ApplicationAdapter {
         font.draw(batch, "Keys for Audio Testing:", 20, 390);
         font.draw(batch, "[1] Eat Apple   [2] Bomb Explosion", 20, 365);
         font.draw(batch, "[3] Hit Stone   [4] Hit Self (Knot)", 20, 340);
-        font.draw(batch, "[M] Toggle Mute", 20, 315);
+        font.draw(batch, "[5] Get Item (Ability)  [M] Toggle Mute", 20, 315);
         batch.end();
     }
 
@@ -79,6 +79,9 @@ public class Main extends ApplicationAdapter {
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) {
             audio.playHitSelf();
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_5)) {
+            audio.playGetItem();
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
             audio.toggleMute();

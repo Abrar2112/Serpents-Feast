@@ -8,7 +8,8 @@ public enum SoundType {
     EAT(AudioKey.SFX_EAT),
     BOMB(AudioKey.SFX_BOMB),
     HIT_STONE(AudioKey.SFX_HIT_STONE),
-    HIT_SELF(AudioKey.SFX_HIT_SELF);
+    HIT_SELF(AudioKey.SFX_HIT_SELF),
+    GET_ITEM(AudioKey.SFX_GET_ITEM);
 
     private final String key;
 

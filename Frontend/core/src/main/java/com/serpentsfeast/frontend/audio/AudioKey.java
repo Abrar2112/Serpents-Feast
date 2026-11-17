@@ -14,4 +14,5 @@ public final class AudioKey {
     public static final String SFX_HIT_STONE  = "sfx_hit_stone";
     public static final String SFX_HIT_SELF   = "sfx_hit_self";
     public static final String SFX_MOVE       = "sfx_move";
+    public static final String SFX_GET_ITEM   = "sfx_get_item";
 }

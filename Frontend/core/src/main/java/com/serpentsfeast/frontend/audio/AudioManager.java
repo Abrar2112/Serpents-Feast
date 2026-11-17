@@ -22,6 +22,7 @@ public class AudioManager {
     public static final String SFX_HIT_STONE  = AudioKey.SFX_HIT_STONE;
     public static final String SFX_HIT_SELF   = AudioKey.SFX_HIT_SELF;
     public static final String SFX_MOVE       = AudioKey.SFX_MOVE;
+    public static final String SFX_GET_ITEM   = AudioKey.SFX_GET_ITEM;
 
     // 2. Singleton Instance & State
     private static AudioManager instance;
@@ -98,12 +99,18 @@ public class AudioManager {
             sfxMap.put(SFX_MOVE, sfxMove);
         }
 
+        // 6. Get Item / Power-Up Ability
+        Sound sfxGetItem = loadSound("get_item.mp3", "get_item.wav");
+        if (sfxGetItem != null) {
+            sfxMap.put(SFX_GET_ITEM, sfxGetItem);
+        }
+
         initialized = true;
     }
 
     // 4. Resolusi File Audio yang Fleksibel
     private FileHandle resolveFileHandle(String fileName) {
-        String[] candidatePrefixes = {"audio/", ""};
+        String[] candidatePrefixes = {"audio/", "assets/audio/", "Frontend/assets/audio/", ""};
         for (String prefix : candidatePrefixes) {
             String path = prefix + fileName;
             try {
@@ -231,6 +238,11 @@ public class AudioManager {
     // Memainkan suara taktil lembut dan jelas ketika pemain menekan tombol WASD.
     public void playMove() {
         playSFX(SFX_MOVE, sfxVolume * 0.9f, 1.0f);
+    }
+
+    // Memainkan suara ketika ular mendapatkan item ability / power-up.
+    public void playGetItem() {
+        playSFX(SFX_GET_ITEM, sfxVolume, 1.0f);
     }
 
     // 7. Pengaturan Volume & Mute
