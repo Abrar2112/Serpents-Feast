@@ -3,54 +3,68 @@ package com.serpentsfeast.frontend;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
-import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.utils.ScreenUtils;
+import com.serpentsfeast.frontend.audio.AudioManager;
 import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
 import com.serpentsfeast.frontend.model.Snake;
-import com.serpentsfeast.frontend.audio.AudioManager;
+import com.serpentsfeast.frontend.systems.AssetManager;
+import com.serpentsfeast.frontend.ui.GamePanel;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Main extends ApplicationAdapter {
     private SpriteBatch batch;
-    private Texture image;
     private BitmapFont font;
     private Snake snake;
+    private GamePanel gamePanel;
 
     @Override
     public void create() {
         batch = new SpriteBatch();
-        image = new Texture("libgdx.png");
         font = new BitmapFont();
 
-        snake = new Snake(new Position(10, 10));
+        // Inisialisasi Aset Gambar
+        AssetManager.getInstance();
+        initGame();
 
         // Inisialisasi Audio Sistem & Jalankan Musik Latar (BGM)
         AudioManager.getInstance().init();
         AudioManager.getInstance().playBGM();
     }
 
+    private void initGame() {
+        if (gamePanel != null) {
+            gamePanel.dispose();
+        }
+        snake = new Snake(new Position(10, 10));
+        gamePanel = new GamePanel(snake);
+    }
+
     @Override
     public void render() {
+        float delta = Gdx.graphics.getDeltaTime();
+
         handleInput();
+        gamePanel.update(delta);
 
-        ScreenUtils.clear(0.15f, 0.15f, 0.2f, 1f);
+        // Render arena game (ular, apel, batu, rintangan bergerak, bom, power-up)
+        gamePanel.render();
+
+        // Render HUD skor & panduan di atas arena
         batch.begin();
-        batch.draw(image, 140, 210);
-
-        font.draw(batch, "Serpent's Feast - Audio System Active", 20, 460);
-        font.draw(batch, "Press WASD / Arrows to move (Play SFX Move)", 20, 430);
-        font.draw(batch, "Keys for Audio Testing:", 20, 390);
-        font.draw(batch, "[1] Eat Apple   [2] Bomb Explosion", 20, 365);
-        font.draw(batch, "[3] Hit Stone   [4] Hit Self (Knot)", 20, 340);
-        font.draw(batch, "[5] Get Item (Ability)  [M] Toggle Mute", 20, 315);
+        font.draw(batch, "Score: " + gamePanel.getScore() + (gamePanel.isGameOver() ? "  [GAME OVER - Press R to Restart]" : ""), 20, 460);
+        font.draw(batch, "WASD / Arrows: Move   |   [M] Mute   |   [1-5] Test SFX", 20, 435);
         batch.end();
     }
 
     private void handleInput() {
         AudioManager audio = AudioManager.getInstance();
+
+        if (gamePanel.isGameOver() && Gdx.input.isKeyJustPressed(Input.Keys.R)) {
+            initGame();
+            return;
+        }
 
         // WASD & Tombol Arah menggerakkan ular dan memicu suara taktil unik
         if (Gdx.input.isKeyJustPressed(Input.Keys.W) || Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
@@ -67,7 +81,7 @@ public class Main extends ApplicationAdapter {
             audio.playMove();
         }
 
-        // Test hotkeys untuk menguji semua efek suara yang baru ditambahkan
+        // Test hotkeys untuk menguji seluruh efek suara
         if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1)) {
             audio.playEat();
         }
@@ -91,8 +105,11 @@ public class Main extends ApplicationAdapter {
     @Override
     public void dispose() {
         batch.dispose();
-        image.dispose();
         font.dispose();
+        if (gamePanel != null) {
+            gamePanel.dispose();
+        }
         AudioManager.getInstance().dispose();
+        AssetManager.getInstance().dispose();
     }
 }

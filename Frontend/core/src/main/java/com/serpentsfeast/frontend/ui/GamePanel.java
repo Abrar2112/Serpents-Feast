@@ -7,8 +7,11 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.MathUtils;
 import com.serpentsfeast.frontend.audio.AudioManager;
+import com.serpentsfeast.frontend.entity.Apple;
+import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
 import com.serpentsfeast.frontend.model.Snake;
+import com.serpentsfeast.frontend.obstacle.MovingObstacle;
 import com.serpentsfeast.frontend.systems.AssetManager;
 
 public class GamePanel {
@@ -20,7 +23,15 @@ public class GamePanel {
     private final ShapeRenderer shapeRenderer;
     private final Snake snake;
 
-    private Position applePos = new Position(5, 5);
+    private final Apple apple = new Apple(new Position(5, 5));
+    private final MovingObstacle movingStone = new MovingObstacle(
+            new Position(6, 10),
+            Direction.RIGHT,
+            0.35f,
+            0, GRID_COLS - 1,
+            0, GRID_ROWS - 1
+    );
+
     private Position stonePos = new Position(10, 8);
     private Position bombPos = new Position(3, 12);
     private Position boostPos = new Position(15, 6);
@@ -40,6 +51,13 @@ public class GamePanel {
 
     public void update(float delta) {
         if (gameOver) return;
+
+        movingStone.update(delta);
+        if (movingStone.hitsSnake(snake)) {
+            movingStone.onCollision(snake);
+            gameOver = true;
+            return;
+        }
 
         moveTimer += delta;
         if (moveTimer >= moveInterval) {
@@ -68,43 +86,49 @@ public class GamePanel {
         }
 
         // 3. Makan Apel
-        if (head.equals(applePos)) {
-            snake.grow();
-            score += 10;
-            audio.playEat();
-            applePos = randomFreePosition();
+        if (apple.isEatenBy(snake)) {
+            apple.onEaten(snake);
+            score += apple.getPoints();
+            apple.respawn(randomFreePosition());
         }
 
-        // 4. Tabrak Batu
+        // 4. Tabrak Batu Statis atau Rintangan Bergerak
         if (head.equals(stonePos)) {
             audio.playHitStone();
             gameOver = true;
+            return;
+        }
+        if (movingStone.hitsSnake(snake)) {
+            movingStone.onCollision(snake);
+            gameOver = true;
+            return;
         }
 
         // 5. Tabrak Bom
         if (head.equals(bombPos)) {
             audio.playBomb();
             gameOver = true;
+            return;
         }
 
         // 6. Power-Up: Boost (percepat gerak)
         if (head.equals(boostPos)) {
             moveInterval = Math.max(0.06f, moveInterval - 0.03f);
-            audio.playEat();
+            audio.playGetItem();
             boostPos = randomFreePosition();
         }
 
         // 7. Power-Up: Shrink (pendekkan tubuh ular)
         if (head.equals(shrinkPos)) {
             snake.shrink(2);
-            audio.playEat();
+            audio.playGetItem();
             shrinkPos = randomFreePosition();
         }
 
         // 8. Power-Up: Slow (perlambat gerak)
         if (head.equals(slowPos)) {
             moveInterval = Math.min(0.30f, moveInterval + 0.04f);
-            audio.playEat();
+            audio.playGetItem();
             slowPos = randomFreePosition();
         }
     }
@@ -125,8 +149,13 @@ public class GamePanel {
 
         // Render seluruh elemen gambar
         batch.begin();
-        drawElement(assets.getTexture("apple"), applePos);
+        if (apple.isActive()) {
+            drawElement(assets.getTexture("apple"), apple.getPosition());
+        }
         drawElement(assets.getTexture("stone"), stonePos);
+        if (movingStone.isActive()) {
+            drawElement(assets.getTexture("stone"), movingStone.getPosition());
+        }
         drawElement(assets.getTexture("bomb"), bombPos);
         drawElement(assets.getTexture("boost"), boostPos);
         drawElement(assets.getTexture("shrink"), shrinkPos);
