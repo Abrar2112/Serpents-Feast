@@ -342,7 +342,6 @@ if __name__ == '__main__':
     
     dirs = [
         os.path.join(base_dir, "assets", "audio"),
-        os.path.join(base_dir, "core", "src", "main", "resources", "audio"),
     ]
     
     for d in dirs:
