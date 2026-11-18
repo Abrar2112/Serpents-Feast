@@ -2,6 +2,7 @@ package com.serpentsfeast.frontend.obstacle;
 
 import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
+import com.serpentsfeast.frontend.model.Snake;
 
 /**
  * Rintangan dinamis yang bergerak di dalam batas arena grid.
@@ -66,6 +67,11 @@ public class MovingObstacle extends Obstacle {
 
     private boolean isWithinBounds(Position p) {
         return p.x() >= minX && p.x() <= maxX && p.y() >= minY && p.y() <= maxY;
+    }
+
+    @Override
+    public boolean hitsSnake(Snake snake) {
+        return active && snake != null && snake.occupies(position);
     }
 
     public void reverseDirection() {
