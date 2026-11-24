@@ -45,9 +45,7 @@ public class Apple {
         this.active = active;
     }
 
-    /**
-     * Mengecek apakah kepala ular berada di koordinat apel yang masih aktif.
-     */
+    // Mengecek apakah kepala ular berada di koordinat apel yang masih aktif.
     public boolean isEatenBy(Snake snake) {
         return active && snake != null && position.equals(snake.getHead());
     }
@@ -66,9 +64,7 @@ public class Apple {
         }
     }
 
-    /**
-     * Mengaktifkan kembali apel di posisi baru (siap dipakai Object Pool).
-     */
+    // Mengaktifkan kembali apel di posisi baru (siap dipakai Object Pool).
     public void respawn(Position newPosition) {
         this.position = newPosition;
         this.active = true;

@@ -1,16 +1,18 @@
 package com.serpentsfeast.frontend.model;
 
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
+import java.util.Iterator;
 
 public class Snake {
+    private static final int MAX_TAIL_HISTORY = 4;
+
     private final Deque<Position> body = new ArrayDeque<>();
-    private final Deque<Direction> directionQueue = new ArrayDeque<>();
+    private final Deque<Position> tailHistory = new ArrayDeque<>();
     private Direction direction = Direction.RIGHT;
     private boolean growNext = false;
+    private boolean grewOnLastMove = false;
 
     public Snake(Position start) {
         body.addLast(start);
@@ -41,9 +43,73 @@ public class Snake {
         body.addFirst(getHead().move(direction));
         if (growNext) {
             growNext = false;
+            grewOnLastMove = true;
         } else {
-            body.removeLast();
+            grewOnLastMove = false;
+            Position removedTail = body.removeLast();
+            tailHistory.addFirst(removedTail);
+            if (tailHistory.size() > MAX_TAIL_HISTORY) {
+                tailHistory.removeLast();
+            }
         }
+    }
+
+    // Membatalkan langkah terakhir yang menembus obstacle/dinding
+    public void undoLastMove() {
+        if (body.size() <= 1) return;
+
+        body.removeFirst();
+        if (grewOnLastMove) {
+            grewOnLastMove = false;
+            growNext = true;
+        } else if (!tailHistory.isEmpty()) {
+            body.addLast(tailHistory.removeFirst());
+        }
+    }
+
+    // Memundurkan seluruh tubuh ular 1 kotak mengikuti jalur geraknya
+    public void stepBack(int minX, int maxX, int minY, int maxY) {
+        if (body.size() <= 1) return;
+
+        Position nextTail = null;
+        if (!tailHistory.isEmpty()) {
+            Position candidate = tailHistory.peekFirst();
+            if (isWithinBounds(candidate, minX, maxX, minY, maxY) && !body.contains(candidate)) {
+                nextTail = tailHistory.removeFirst();
+            }
+        }
+
+        // Fallback jika riwayat ekor kosong (misal baru mulai atau baru tumbuh)
+        if (nextTail == null) {
+            Position candidate = extrapolateTail();
+            if (candidate != null && isWithinBounds(candidate, minX, maxX, minY, maxY) && !body.contains(candidate)) {
+                nextTail = candidate;
+            }
+        }
+
+        if (nextTail != null) {
+            body.removeFirst();
+            body.addLast(nextTail);
+        }
+    }
+
+    private Position extrapolateTail() {
+        if (body.size() < 2) return null;
+
+        Iterator<Position> it = body.descendingIterator();
+        Position tail = it.next();
+        Position beforeTail = it.next();
+        int dx = tail.x() - beforeTail.x();
+        int dy = tail.y() - beforeTail.y();
+        return new Position(tail.x() + dx, tail.y() + dy);
+    }
+
+    private boolean isWithinBounds(Position p, int minX, int maxX, int minY, int maxY) {
+        return p.x() >= minX && p.x() <= maxX && p.y() >= minY && p.y() <= maxY;
+    }
+
+    public Direction getDirection() {
+        return direction;
     }
 
     // Fitur Power-Up Shrink diaktifkan

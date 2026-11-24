@@ -25,37 +25,27 @@ public abstract class Obstacle {
         this.active = true;
     }
 
-    /**
-     * Memperbarui state/pergerakan rintangan tiap frame sesuai deltaTime Game Loop.
-     */
+    // Memperbarui state/pergerakan rintangan tiap frame sesuai deltaTime Game Loop.
     public abstract void update(float deltaTime);
 
-    /**
-     * Mengecek apakah koordinat target bertabrakan dengan rintangan yang aktif.
-     */
+    // Mengecek apakah koordinat target bertabrakan dengan rintangan yang aktif.
     public boolean collidesWith(Position target) {
         return active && target != null && position.equals(target);
     }
 
-    /**
-     * Mengecek apakah kepala ular menabrak rintangan ini.
-     */
+    // Mengecek apakah kepala ular menabrak rintangan ini.
     public boolean hitsSnake(Snake snake) {
         return snake != null && collidesWith(snake.getHead());
     }
 
-    /**
-     * Efek default saat ular menabrak rintangan: memutar SFX benturan batu/rintangan.
-     */
+    // Efek default saat ular menabrak rintangan: memutar SFX benturan batu/rintangan.
     public void onCollision(Snake snake) {
         if (Gdx.app != null) {
             AudioManager.getInstance().playHitStone();
         }
     }
 
-    /**
-     * Mengaktifkan kembali rintangan di posisi baru untuk efisiensi Object Pool.
-     */
+    // Mengaktifkan kembali rintangan di posisi baru untuk efisiensi Object Pool.
     public void reset(Position newPosition) {
         this.position = newPosition;
         this.active = true;
