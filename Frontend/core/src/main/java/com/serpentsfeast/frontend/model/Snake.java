@@ -1,6 +1,7 @@
 package com.serpentsfeast.frontend.model;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
 
@@ -20,12 +21,25 @@ public class Snake {
     }
 
     public void setDirection(Direction d) {
-        if (d != direction.opposite()) {
-            direction = d;
+        if (d == null) return;
+        Direction reference = directionQueue.isEmpty() ? direction : directionQueue.peekLast();
+        if (d != reference && d != reference.opposite() && directionQueue.size() < 2) {
+            directionQueue.addLast(d);
         }
     }
 
+    public Direction getDirection() {
+        return direction;
+    }
+
+    public Direction getNextDirection() {
+        return directionQueue.isEmpty() ? direction : directionQueue.peekFirst();
+    }
+
     public void move() {
+        if (!directionQueue.isEmpty()) {
+            direction = directionQueue.pollFirst();
+        }
         body.addFirst(getHead().move(direction));
         if (growNext) {
             growNext = false;
@@ -117,6 +131,10 @@ public class Snake {
 
     public Iterable<Position> getBody() {
         return body;
+    }
+
+    public List<Position> getBodyList() {
+        return new ArrayList<>(body);
     }
 
     public boolean occupies(Position p) {

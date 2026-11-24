@@ -13,10 +13,10 @@ public class MovingObstacle extends Obstacle {
     private Direction direction;
     private float moveInterval;
     private float moveTimer;
-    private final int minX;
-    private final int maxX;
-    private final int minY;
-    private final int maxY;
+    private int minX;
+    private int maxX;
+    private int minY;
+    private int maxY;
 
     public MovingObstacle(Position startPosition, Direction initialDirection, float moveInterval) {
         this(startPosition, initialDirection, moveInterval, 0, 19, 0, 14);
@@ -81,6 +81,27 @@ public class MovingObstacle extends Obstacle {
     @Override
     public void reset(Position newPosition) {
         super.reset(newPosition);
+        this.moveTimer = 0f;
+    }
+
+    /**
+     * Memindahkan rintangan ke posisi, arah, dan batas patroli baru.
+     */
+    public void relocatePatrol(
+            Position newPosition,
+            Direction newDirection,
+            int minX,
+            int maxX,
+            int minY,
+            int maxY) {
+        super.reset(newPosition);
+        if (newDirection != null) {
+            this.direction = newDirection;
+        }
+        this.minX = minX;
+        this.maxX = maxX;
+        this.minY = minY;
+        this.maxY = maxY;
         this.moveTimer = 0f;
     }
 
