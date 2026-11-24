@@ -14,6 +14,8 @@ import com.serpentsfeast.frontend.model.Snake;
 import com.serpentsfeast.frontend.obstacle.MovingObstacle;
 import com.serpentsfeast.frontend.obstacle.Wall;
 import com.serpentsfeast.frontend.systems.AssetManager;
+import java.util.ArrayList;
+import java.util.List;
 
 public class GamePanel {
     private static final int TILE_SIZE = 32;
@@ -21,8 +23,7 @@ public class GamePanel {
     private static final int GRID_ROWS = 12;
     public static final int OFFSET_X = 32;
     public static final int OFFSET_Y = 24;
-    private static final float BOUNCE_DURATION = 0.25f;
-    private static final float BOUNCE_AMPLITUDE = 10f;
+    private static final float BOUNCE_DURATION = 0.18f;
 
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
@@ -46,6 +47,7 @@ public class GamePanel {
     private float moveTimer = 0f;
     private float moveInterval = 0.15f;
     private float bounceTimer = 0f;
+    private final List<Position> bounceFromBody = new ArrayList<>();
     private boolean gameOver = false;
     private int score = 0;
 
@@ -78,10 +80,20 @@ public class GamePanel {
         }
     }
 
-    private void triggerCrash(boolean stepSnakeBack) {
-        if (stepSnakeBack) {
-            snake.bounceBack();
+    private void triggerCrash(boolean undoFatalStep) {
+        if (undoFatalStep) {
+            // Kembalikan dulu dari kotak rintangan agar posisi awal pantulan tepat di tepi tabrakan
+            snake.undoLastMove();
         }
+
+        // Simpan posisi tubuh sebelum mundur untuk animasi geser mulus 1 kotak
+        bounceFromBody.clear();
+        for (Position segment : snake.getBody()) {
+            bounceFromBody.add(segment);
+        }
+
+        // Mundurkan seluruh tubuh ular 1 kotak menjauhi obstacle/dinding
+        snake.stepBack(0, GRID_COLS - 1, 0, GRID_ROWS - 1);
         bounceTimer = BOUNCE_DURATION;
         gameOver = true;
     }
@@ -202,27 +214,44 @@ public class GamePanel {
         drawElement(assets.getTexture("slow"), slowPos);
         batch.end();
 
-        // Hitung offset efek bounce back (pantulan mundur) saat tabrakan
-        float recoilX = 0f;
-        float recoilY = 0f;
-        if (bounceTimer > 0f) {
-            float progress = bounceTimer / BOUNCE_DURATION;
-            float offset = MathUtils.sin(progress * MathUtils.PI) * BOUNCE_AMPLITUDE;
-            Direction dir = snake.getDirection();
-            recoilX = -dir.dx * offset;
-            recoilY = -dir.dy * offset;
-        }
-
-        // Render tubuh ular
+        // Render tubuh ular (dengan animasi mundur 1 kotak saat baru menabrak)
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
         shapeRenderer.setColor(gameOver ? 0.85f : 0.2f, gameOver ? 0.2f : 0.85f, 0.3f, 1f);
-        boolean isHead = true;
+
+        List<Position> currentBody = new ArrayList<>();
         for (Position segment : snake.getBody()) {
-            float factor = isHead ? 1.0f : 0.35f;
-            float drawX = OFFSET_X + segment.x() * TILE_SIZE + recoilX * factor;
-            float drawY = OFFSET_Y + segment.y() * TILE_SIZE + recoilY * factor;
-            shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
-            isHead = false;
+            currentBody.add(segment);
+        }
+
+        if (bounceTimer > 0f && bounceFromBody.size() == currentBody.size()) {
+            float t = 1f - (bounceTimer / BOUNCE_DURATION);
+            float eased = 1f - (1f - t) * (1f - t);
+
+            for (int i = 0; i < currentBody.size(); i++) {
+                Position from = bounceFromBody.get(i);
+                Position to = currentBody.get(i);
+
+                // Tutup celah siku jika tubuh ular sedang berbelok saat mundur
+                if (i > 0) {
+                    Position prevFrom = bounceFromBody.get(i - 1);
+                    Position prevTo = currentBody.get(i - 1);
+                    boolean prevHorizontal = prevTo.x() != prevFrom.x();
+                    boolean currVertical = to.y() != from.y();
+                    boolean prevVertical = prevTo.y() != prevFrom.y();
+                    boolean currHorizontal = to.x() != from.x();
+                    if ((prevHorizontal && currVertical) || (prevVertical && currHorizontal)) {
+                        shapeRenderer.rect(OFFSET_X + from.x() * TILE_SIZE, OFFSET_Y + from.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    }
+                }
+
+                float drawX = OFFSET_X + MathUtils.lerp(from.x(), to.x(), eased) * TILE_SIZE;
+                float drawY = OFFSET_Y + MathUtils.lerp(from.y(), to.y(), eased) * TILE_SIZE;
+                shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
+            }
+        } else {
+            for (Position segment : currentBody) {
+                shapeRenderer.rect(OFFSET_X + segment.x() * TILE_SIZE, OFFSET_Y + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            }
         }
         shapeRenderer.end();
     }
