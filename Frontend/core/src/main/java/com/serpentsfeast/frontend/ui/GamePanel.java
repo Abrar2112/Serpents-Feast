@@ -12,6 +12,7 @@ import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
 import com.serpentsfeast.frontend.model.Snake;
 import com.serpentsfeast.frontend.obstacle.MovingObstacle;
+import com.serpentsfeast.frontend.obstacle.Wall;
 import com.serpentsfeast.frontend.systems.AssetManager;
 
 public class GamePanel {
@@ -20,12 +21,15 @@ public class GamePanel {
     private static final int GRID_ROWS = 12;
     public static final int OFFSET_X = 32;
     public static final int OFFSET_Y = 24;
+    private static final float BOUNCE_DURATION = 0.25f;
+    private static final float BOUNCE_AMPLITUDE = 10f;
 
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
     private final Snake snake;
 
     private final Apple apple = new Apple(new Position(5, 5));
+    private final Wall wall = new Wall(new Position(10, 7));
     private final MovingObstacle movingStone = new MovingObstacle(
             new Position(6, 9),
             Direction.RIGHT,
@@ -34,7 +38,6 @@ public class GamePanel {
             0, GRID_ROWS - 1
     );
 
-    private Position stonePos = new Position(10, 7);
     private Position bombPos = new Position(3, 9);
     private Position boostPos = new Position(14, 5);
     private Position shrinkPos = new Position(7, 3);
@@ -42,6 +45,7 @@ public class GamePanel {
 
     private float moveTimer = 0f;
     private float moveInterval = 0.15f;
+    private float bounceTimer = 0f;
     private boolean gameOver = false;
     private int score = 0;
 
@@ -52,12 +56,17 @@ public class GamePanel {
     }
 
     public void update(float delta) {
-        if (gameOver) return;
+        if (gameOver) {
+            if (bounceTimer > 0f) {
+                bounceTimer = Math.max(0f, bounceTimer - delta);
+            }
+            return;
+        }
 
         movingStone.update(delta);
         if (movingStone.hitsSnake(snake)) {
             movingStone.onCollision(snake);
-            gameOver = true;
+            triggerCrash(false);
             return;
         }
 
@@ -69,6 +78,14 @@ public class GamePanel {
         }
     }
 
+    private void triggerCrash(boolean stepSnakeBack) {
+        if (stepSnakeBack) {
+            snake.bounceBack();
+        }
+        bounceTimer = BOUNCE_DURATION;
+        gameOver = true;
+    }
+
     private void checkCollisions() {
         Position head = snake.getHead();
         AudioManager audio = AudioManager.getInstance();
@@ -76,14 +93,14 @@ public class GamePanel {
         // 1. Cek batas arena (dinding)
         if (head.x() < 0 || head.x() >= GRID_COLS || head.y() < 0 || head.y() >= GRID_ROWS) {
             audio.playHitStone();
-            gameOver = true;
+            triggerCrash(true);
             return;
         }
 
         // 2. Cek tabrak diri sendiri
         if (snake.hitsItself()) {
             audio.playHitSelf();
-            gameOver = true;
+            triggerCrash(true);
             return;
         }
 
@@ -94,22 +111,22 @@ public class GamePanel {
             apple.respawn(randomFreePosition());
         }
 
-        // 4. Tabrak Batu Statis atau Rintangan Bergerak
-        if (head.equals(stonePos)) {
-            audio.playHitStone();
-            gameOver = true;
+        // 4. Tabrak Batu Statis (Wall) atau Rintangan Bergerak
+        if (wall.hitsSnake(snake)) {
+            wall.onCollision(snake);
+            triggerCrash(true);
             return;
         }
         if (movingStone.hitsSnake(snake)) {
             movingStone.onCollision(snake);
-            gameOver = true;
+            triggerCrash(true);
             return;
         }
 
         // 5. Tabrak Bom
         if (head.equals(bombPos)) {
             audio.playBomb();
-            gameOver = true;
+            triggerCrash(true);
             return;
         }
 
@@ -173,7 +190,9 @@ public class GamePanel {
         if (apple.isActive()) {
             drawElement(assets.getTexture("apple"), apple.getPosition());
         }
-        drawElement(assets.getTexture("stone"), stonePos);
+        if (wall.isActive()) {
+            drawElement(assets.getTexture("stone"), wall.getPosition());
+        }
         if (movingStone.isActive()) {
             drawElement(assets.getTexture("stone"), movingStone.getPosition());
         }
@@ -183,11 +202,27 @@ public class GamePanel {
         drawElement(assets.getTexture("slow"), slowPos);
         batch.end();
 
+        // Hitung offset efek bounce back (pantulan mundur) saat tabrakan
+        float recoilX = 0f;
+        float recoilY = 0f;
+        if (bounceTimer > 0f) {
+            float progress = bounceTimer / BOUNCE_DURATION;
+            float offset = MathUtils.sin(progress * MathUtils.PI) * BOUNCE_AMPLITUDE;
+            Direction dir = snake.getDirection();
+            recoilX = -dir.dx * offset;
+            recoilY = -dir.dy * offset;
+        }
+
         // Render tubuh ular
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
         shapeRenderer.setColor(gameOver ? 0.85f : 0.2f, gameOver ? 0.2f : 0.85f, 0.3f, 1f);
+        boolean isHead = true;
         for (Position segment : snake.getBody()) {
-            shapeRenderer.rect(OFFSET_X + segment.x() * TILE_SIZE, OFFSET_Y + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            float factor = isHead ? 1.0f : 0.35f;
+            float drawX = OFFSET_X + segment.x() * TILE_SIZE + recoilX * factor;
+            float drawY = OFFSET_Y + segment.y() * TILE_SIZE + recoilY * factor;
+            shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
+            isHead = false;
         }
         shapeRenderer.end();
     }

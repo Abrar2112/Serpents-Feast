@@ -130,8 +130,8 @@ public class Main extends ApplicationAdapter {
             if (paused) audio.pauseBGM(); else audio.resumeBGM();
         }
 
-        // Arah ular hanya diproses saat tidak pause
-        if (!paused) {
+        // Arah ular hanya diproses saat tidak pause dan belum game over
+        if (!paused && !gamePanel.isGameOver()) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.W) || Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
                 snake.setDirection(Direction.UP);
                 audio.playMove();
@@ -146,14 +146,6 @@ public class Main extends ApplicationAdapter {
                 audio.playMove();
             }
         }
-
-        // Test hotkeys untuk menguji seluruh efek suara
-        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1)) audio.playEat();
-        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_2)) audio.playBomb();
-        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_3)) audio.playHitStone();
-        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_4)) audio.playHitSelf();
-        if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_5)) audio.playGetItem();
-        if (Gdx.input.isKeyJustPressed(Input.Keys.M)) audio.toggleMute();
     }
 
     @Override

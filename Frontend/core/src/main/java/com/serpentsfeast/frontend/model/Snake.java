@@ -8,6 +8,7 @@ public class Snake {
     private final Deque<Position> body = new ArrayDeque<>();
     private Direction direction = Direction.RIGHT;
     private boolean growNext = false;
+    private Position lastRemovedTail = null;
 
     public Snake(Position start) {
         body.addLast(start);
@@ -25,9 +26,25 @@ public class Snake {
         body.addFirst(getHead().move(direction));
         if (growNext) {
             growNext = false;
+            lastRemovedTail = null;
         } else {
-            body.removeLast();
+            lastRemovedTail = body.removeLast();
         }
+    }
+
+    // Memantulkan kepala ular mundur 1 langkah ke posisi sebelum tabrakan
+    public void bounceBack() {
+        if (body.size() > 1) {
+            body.removeFirst();
+            if (lastRemovedTail != null) {
+                body.addLast(lastRemovedTail);
+                lastRemovedTail = null;
+            }
+        }
+    }
+
+    public Direction getDirection() {
+        return direction;
     }
 
     // Fitur Power-Up Shrink diaktifkan
