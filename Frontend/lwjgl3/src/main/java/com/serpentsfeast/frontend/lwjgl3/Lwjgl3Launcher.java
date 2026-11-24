@@ -9,6 +9,7 @@ public class Lwjgl3Launcher {
     public static void main(String[] args) {
         if (StartupHelper.startNewJvmIfRequired()) return; // This handles macOS support and helps on Windows.
         createApplication();
+        System.exit(0); // Memastikan JVM berhenti tuntas saat window ditutup agar tidak menggantung di background
     }
 
     private static Lwjgl3Application createApplication() {

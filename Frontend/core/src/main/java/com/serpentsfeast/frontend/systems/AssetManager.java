@@ -1,7 +1,6 @@
 package com.serpentsfeast.frontend.systems;
 
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Texture;
 import java.util.HashMap;
 import java.util.Map;
@@ -23,31 +22,13 @@ public class AssetManager {
     }
 
     private void loadAssets() {
-        putTexture("apple", "element/elementApple.png", "element/elementApple.jpg");
-        putTexture("bomb", "element/elementBomb.png", "element/elementBomb.jpg");
-        putTexture("stone", "element/elementStone.png", "element/elementStone.jpg");
-        putTexture("boost", "element/elementBoost.png", "element/elementBoost.jpg");
-        putTexture("shrink", "element/elementBodyShrinkage.png", "element/elementBodyShrinkage.jpg");
-        putTexture("slow", "element/elementTimeSlowsDown.png", "element/elementTimeSlowsDown.jpg");
-    }
-
-    private void putTexture(String key, String... candidatePaths) {
-        Texture texture = loadTexture(candidatePaths);
-        if (texture != null) {
-            textures.put(key, texture);
-        } else {
-            Gdx.app.error("AssetManager", "Gagal memuat tekstur untuk key: " + key);
-        }
-    }
-
-    private Texture loadTexture(String... candidatePaths) {
-        for (String path : candidatePaths) {
-            FileHandle handle = Gdx.files.internal(path);
-            if (handle.exists()) {
-                return new Texture(handle);
-            }
-        }
-        return null;
+        // Menggunakan Gdx.files.local agar langsung membaca dari Working Directory (Frontend/assets)
+        textures.put("apple", new Texture(Gdx.files.local("element/elementApple.png")));
+        textures.put("bomb", new Texture(Gdx.files.local("element/elementBomb.png")));
+        textures.put("stone", new Texture(Gdx.files.local("element/elementStone.png")));
+        textures.put("boost", new Texture(Gdx.files.local("element/elementBoost.png")));
+        textures.put("shrink", new Texture(Gdx.files.local("element/elementBodyShrinkage.png")));
+        textures.put("slow", new Texture(Gdx.files.local("element/elementTimeSlowsDown.png")));
     }
 
     public Texture getTexture(String key) {
