@@ -5,8 +5,10 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.serpentsfeast.frontend.audio.AudioManager;
 import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
@@ -16,8 +18,14 @@ import com.serpentsfeast.frontend.ui.GamePanel;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Main extends ApplicationAdapter {
+    // Ukuran resolusi virtual dunia game
+    public static final float VIRTUAL_WIDTH = 640f;
+    public static final float VIRTUAL_HEIGHT = 512f;
+
     private SpriteBatch batch;
     private BitmapFont font;
+    private OrthographicCamera camera;
+    private FitViewport viewport;
     private Snake snake;
     private GamePanel gamePanel;
 
@@ -30,6 +38,12 @@ public class Main extends ApplicationAdapter {
 
     @Override
     public void create() {
+        camera = new OrthographicCamera();
+        viewport = new FitViewport(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, camera);
+        viewport.apply();
+        camera.position.set(VIRTUAL_WIDTH / 2f, VIRTUAL_HEIGHT / 2f, 0);
+        camera.update();
+
         batch = new SpriteBatch();
         font = new BitmapFont();
 
@@ -45,6 +59,11 @@ public class Main extends ApplicationAdapter {
         AudioManager.getInstance().playBGM();
     }
 
+    @Override
+    public void resize(int width, int height) {
+        viewport.update(width, height, true);
+    }
+
     private void initGame() {
         if (gamePanel != null) {
             gamePanel.dispose();
@@ -57,6 +76,9 @@ public class Main extends ApplicationAdapter {
 
     @Override
     public void render() {
+        viewport.apply();
+        camera.update();
+
         if (inMenu) {
             renderMenu();
             return;
@@ -79,15 +101,16 @@ public class Main extends ApplicationAdapter {
             }
         }
 
-        // Render arena game (ular, apel, batu, rintangan bergerak, bom, power-up)
-        gamePanel.render();
+        // Render arena game (Tiled Map, ular, apel, batu, rintangan bergerak, bom, power-up)
+        gamePanel.render(camera);
 
         // Render HUD
+        batch.setProjectionMatrix(camera.combined);
         batch.begin();
         String status = gamePanel.isGameOver() ? "  [GAME OVER - R: Restart | Esc: Menu]"
             : paused ? "  [PAUSED - P: Resume | Esc: Menu]" : "";
-        font.draw(batch, "Score: " + gamePanel.getScore() + "   Best: " + highScore + status, GamePanel.OFFSET_X, 460);
-        font.draw(batch, "WASD / Arrows: Move   |   [P] Pause   |   [M] Mute   |   [1-5] Test SFX", GamePanel.OFFSET_X, 435);
+        font.draw(batch, "Score: " + gamePanel.getScore() + "   Best: " + highScore + status, 16, 496);
+        font.draw(batch, "WASD / Arrows: Move   |   [P] Pause   |   [M] Mute   |   [1-5] Test SFX", 16, 472);
         batch.end();
     }
 
@@ -102,6 +125,7 @@ public class Main extends ApplicationAdapter {
 
         Gdx.gl.glClearColor(0.08f, 0.09f, 0.08f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+        batch.setProjectionMatrix(camera.combined);
         batch.begin();
         font.draw(batch, "SERPENT'S FEAST", 250, 320);
         font.draw(batch, "High Score: " + highScore, 255, 280);

@@ -2,10 +2,17 @@ package com.serpentsfeast.frontend.ui;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.maps.MapLayer;
+import com.badlogic.gdx.maps.tiled.TiledMap;
+import com.badlogic.gdx.maps.tiled.TiledMapTileLayer;
+import com.badlogic.gdx.maps.tiled.TmxMapLoader;
+import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Matrix4;
 import com.serpentsfeast.frontend.audio.AudioManager;
 import com.serpentsfeast.frontend.entity.Apple;
 import com.serpentsfeast.frontend.model.Direction;
@@ -19,24 +26,32 @@ import java.util.List;
 
 public class GamePanel {
     private static final int TILE_SIZE = 32;
-    private static final int GRID_COLS = 18;
-    private static final int GRID_ROWS = 12;
-    public static final int OFFSET_X = 32;
-    public static final int OFFSET_Y = 24;
+    private static final int GRID_COLS = 20;
+    private static final int GRID_ROWS = 14;
+    public static final int OFFSET_X = 0;
+    public static final int OFFSET_Y = 0;
     private static final float BOUNCE_DURATION = 0.18f;
+
+    private static final int PLAY_MIN_X = 1;
+    private static final int PLAY_MAX_X = GRID_COLS - 2; // 18
+    private static final int PLAY_MIN_Y = 1;
+    private static final int PLAY_MAX_Y = GRID_ROWS - 2; // 12
 
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
     private final Snake snake;
 
+    private TiledMap tiledMap;
+    private OrthogonalTiledMapRenderer mapRenderer;
+
     private final Apple apple = new Apple(new Position(5, 5));
     private final Wall wall = new Wall(new Position(10, 7));
     private final MovingObstacle movingStone = new MovingObstacle(
-            new Position(6, 9),
-            Direction.RIGHT,
-            0.35f,
-            0, GRID_COLS - 1,
-            0, GRID_ROWS - 1
+        new Position(6, 9),
+        Direction.RIGHT,
+        0.35f,
+        PLAY_MIN_X, PLAY_MAX_X,
+        PLAY_MIN_Y, PLAY_MAX_Y
     );
 
     private Position bombPos = new Position(3, 9);
@@ -55,6 +70,16 @@ public class GamePanel {
         this.batch = new SpriteBatch();
         this.shapeRenderer = new ShapeRenderer();
         this.snake = snake;
+
+        try {
+            this.tiledMap = new TmxMapLoader().load("maps/arena.tmx");
+            // Unit scale 2.0f karena tile di Tiled berukuran 16x16 px, sedangkan arena 32x32 px per petak
+            this.mapRenderer = new OrthogonalTiledMapRenderer(tiledMap, 2.0f);
+        } catch (Exception e) {
+            Gdx.app.error("GamePanel", "Gagal memuat TiledMap maps/arena.tmx: " + e.getMessage());
+            this.tiledMap = null;
+            this.mapRenderer = null;
+        }
     }
 
     public void update(float delta) {
@@ -93,7 +118,7 @@ public class GamePanel {
         }
 
         // Mundurkan seluruh tubuh ular 1 kotak menjauhi obstacle/dinding
-        snake.stepBack(0, GRID_COLS - 1, 0, GRID_ROWS - 1);
+        snake.stepBack(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Y, PLAY_MAX_Y);
         bounceTimer = BOUNCE_DURATION;
         gameOver = true;
     }
@@ -103,7 +128,8 @@ public class GamePanel {
         AudioManager audio = AudioManager.getInstance();
 
         // 1. Cek batas arena (dinding)
-        if (head.x() < 0 || head.x() >= GRID_COLS || head.y() < 0 || head.y() >= GRID_ROWS) {
+        if (head.x() < PLAY_MIN_X || head.x() > PLAY_MAX_X
+            || head.y() < PLAY_MIN_Y || head.y() > PLAY_MAX_Y) {
             audio.playHitStone();
             triggerCrash(true);
             return;
@@ -167,14 +193,33 @@ public class GamePanel {
     private Position randomFreePosition() {
         Position candidate;
         do {
-            candidate = new Position(MathUtils.random(0, GRID_COLS - 1), MathUtils.random(0, GRID_ROWS - 1));
-        } while (snake.occupies(candidate));
+            candidate = new Position(
+                MathUtils.random(PLAY_MIN_X, PLAY_MAX_X),
+                MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y)
+            );
+        } while (snake.occupies(candidate)
+            || candidate.equals(wall.getPosition())
+            || candidate.equals(movingStone.getPosition())
+            || candidate.equals(apple.getPosition())
+            || candidate.equals(bombPos)
+            || candidate.equals(boostPos)
+            || candidate.equals(shrinkPos)
+            || candidate.equals(slowPos));
         return candidate;
     }
 
     public void render() {
+        render(null);
+    }
+
+    public void render(OrthographicCamera camera) {
         Gdx.gl.glClearColor(0.08f, 0.09f, 0.08f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+        if (camera != null) {
+            shapeRenderer.setProjectionMatrix(camera.combined);
+            batch.setProjectionMatrix(camera.combined);
+        }
 
         float arenaX = OFFSET_X;
         float arenaY = OFFSET_Y;
@@ -182,18 +227,41 @@ public class GamePanel {
         float arenaHeight = GRID_ROWS * TILE_SIZE;
         float borderWidth = 4f;
 
-        // Render background arena bermain & dinding border
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-        shapeRenderer.setColor(0.14f, 0.17f, 0.14f, 1f);
-        shapeRenderer.rect(arenaX, arenaY, arenaWidth, arenaHeight);
+        // Render Tiled Map jika tersedia
+        if (mapRenderer != null && camera != null) {
+            // Gambar warna dasar arena senada lantai map
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+            shapeRenderer.setColor(0.78f, 0.66f, 0.44f, 1f);
+            shapeRenderer.rect(arenaX, arenaY, arenaWidth, arenaHeight);
+            shapeRenderer.end();
 
-        // Border walls
-        shapeRenderer.setColor(0.45f, 0.58f, 0.45f, 1f);
-        shapeRenderer.rect(arenaX - borderWidth, arenaY - borderWidth, borderWidth, arenaHeight + borderWidth * 2);
-        shapeRenderer.rect(arenaX + arenaWidth, arenaY - borderWidth, borderWidth, arenaHeight + borderWidth * 2);
-        shapeRenderer.rect(arenaX - borderWidth, arenaY - borderWidth, arenaWidth + borderWidth * 2, borderWidth);
-        shapeRenderer.rect(arenaX - borderWidth, arenaY + arenaHeight, arenaWidth + borderWidth * 2, borderWidth);
-        shapeRenderer.end();
+            // Pasang kamera & geser ke posisi arena (OFFSET_X = 32, OFFSET_Y = 24)
+            mapRenderer.setView(camera);
+            Matrix4 mapMatrix = camera.combined.cpy().translate(OFFSET_X, OFFSET_Y, 0);
+            mapRenderer.getBatch().setProjectionMatrix(mapMatrix);
+
+            // Render layer Tiled Map
+            mapRenderer.getBatch().begin();
+            for (MapLayer layer : tiledMap.getLayers()) {
+                if (layer.isVisible() && layer instanceof TiledMapTileLayer) {
+                    mapRenderer.renderTileLayer((TiledMapTileLayer) layer);
+                }
+            }
+            mapRenderer.getBatch().end();
+        } else {
+            // Fallback jika map belum siap
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+            shapeRenderer.setColor(0.14f, 0.17f, 0.14f, 1f);
+            shapeRenderer.rect(arenaX, arenaY, arenaWidth, arenaHeight);
+
+            // Border walls
+            shapeRenderer.setColor(0.45f, 0.58f, 0.45f, 1f);
+            shapeRenderer.rect(arenaX - borderWidth, arenaY - borderWidth, borderWidth, arenaHeight + borderWidth * 2);
+            shapeRenderer.rect(arenaX + arenaWidth, arenaY - borderWidth, borderWidth, arenaHeight + borderWidth * 2);
+            shapeRenderer.rect(arenaX - borderWidth, arenaY - borderWidth, arenaWidth + borderWidth * 2, borderWidth);
+            shapeRenderer.rect(arenaX - borderWidth, arenaY + arenaHeight, arenaWidth + borderWidth * 2, borderWidth);
+            shapeRenderer.end();
+        }
 
         AssetManager assets = AssetManager.getInstance();
 
@@ -273,5 +341,11 @@ public class GamePanel {
     public void dispose() {
         batch.dispose();
         shapeRenderer.dispose();
+        if (mapRenderer != null) {
+            mapRenderer.dispose();
+        }
+        if (tiledMap != null) {
+            tiledMap.dispose();
+        }
     }
 }
