@@ -38,6 +38,50 @@ public class GamePanel {
     private static final int PLAY_MIN_Y = 1;
     private static final int PLAY_MAX_Y = GRID_ROWS - 2; // 12
 
+    private static final float OBSTACLE_RELOCATE_SECONDS = 10f;
+    private static final float MOVING_OBSTACLE_RELOCATE_SECONDS = 5f;
+    private static final int MOVING_PATROL_TILES = 3;
+    private static final float POWERUP_DURATION_SECONDS = 10f;
+    private static final float POWERUP_RESPAWN_DELAY_SECONDS = 10f;
+
+    private enum PowerUpType {
+        BOOST("boost"),
+        SHRINK("shrink"),
+        SLOW("slow");
+
+        final String textureKey;
+
+        PowerUpType(String textureKey) {
+            this.textureKey = textureKey;
+        }
+    }
+
+    private static class TimedPowerUp {
+        final PowerUpType type;
+        Position position;
+        boolean active;
+        float timer;
+
+        TimedPowerUp(PowerUpType type) {
+            this.type = type;
+            this.position = null;
+            this.active = false;
+            this.timer = 0f;
+        }
+
+        void spawn(Position position) {
+            this.position = position;
+            this.active = true;
+            this.timer = 0f;
+        }
+
+        void deactivate() {
+            this.active = false;
+            this.position = null;
+            this.timer = 0f;
+        }
+    }
+
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
     private final Snake snake;
@@ -56,9 +100,15 @@ public class GamePanel {
     );
 
     private Position bombPos = new Position(3, 9);
-    private Position boostPos = new Position(14, 5);
-    private Position shrinkPos = new Position(7, 3);
-    private Position slowPos = new Position(13, 8);
+    private float stoneTimer = 0f;
+    private float bombTimer = 0f;
+    private float movingStoneTimer = 0f;
+
+    private final List<TimedPowerUp> powerUps = List.of(
+        new TimedPowerUp(PowerUpType.BOOST),
+        new TimedPowerUp(PowerUpType.SHRINK),
+        new TimedPowerUp(PowerUpType.SLOW)
+    );
 
     private float moveTimer = 0f;
     private float moveInterval = 0.15f;
@@ -80,6 +130,26 @@ public class GamePanel {
             Gdx.app.error("GamePanel", "Gagal memuat TiledMap maps/arena.tmx: " + e.getMessage());
             this.tiledMap = null;
             this.mapRenderer = null;
+        }
+
+        spawnInitialEntities();
+    }
+
+    private void spawnInitialEntities() {
+        apple.setActive(false);
+        wall.setActive(false);
+        movingStone.setActive(false);
+        bombPos = null;
+        for (TimedPowerUp powerUp : powerUps) {
+            powerUp.deactivate();
+        }
+
+        apple.respawn(randomFreePosition(false));
+        wall.reset(randomFreePosition(true));
+        bombPos = randomFreePosition(true);
+        relocateMovingStoneRandomly();
+        for (TimedPowerUp powerUp : powerUps) {
+            powerUp.spawn(randomFreePosition(false));
         }
     }
 
@@ -115,7 +185,7 @@ public class GamePanel {
         stoneTimer += delta;
         if (stoneTimer >= OBSTACLE_RELOCATE_SECONDS) {
             stoneTimer = 0f;
-            stonePos = randomFreePosition(true);
+            wall.reset(randomFreePosition(true));
         }
 
         bombTimer += delta;
@@ -144,8 +214,8 @@ public class GamePanel {
             Position t2;
 
             if (horizontal) {
-                int x0 = MathUtils.random(0, GRID_COLS - MOVING_PATROL_TILES);
-                int y0 = MathUtils.random(0, GRID_ROWS - 1);
+                int x0 = MathUtils.random(PLAY_MIN_X, PLAY_MAX_X - MOVING_PATROL_TILES + 1);
+                int y0 = MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y);
                 minX = x0;
                 maxX = x0 + MOVING_PATROL_TILES - 1;
                 minY = y0;
@@ -154,8 +224,8 @@ public class GamePanel {
                 t1 = new Position(x0 + 1, y0);
                 t2 = new Position(x0 + 2, y0);
             } else {
-                int x0 = MathUtils.random(0, GRID_COLS - 1);
-                int y0 = MathUtils.random(0, GRID_ROWS - MOVING_PATROL_TILES);
+                int x0 = MathUtils.random(PLAY_MIN_X, PLAY_MAX_X);
+                int y0 = MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y - MOVING_PATROL_TILES + 1);
                 minX = x0;
                 maxX = x0;
                 minY = y0;
@@ -181,11 +251,11 @@ public class GamePanel {
         Position fallback = randomFreePosition(true);
         boolean horizontal = MathUtils.randomBoolean();
         if (horizontal) {
-            int minX = Math.min(fallback.x(), GRID_COLS - MOVING_PATROL_TILES);
+            int minX = Math.min(fallback.x(), PLAY_MAX_X - MOVING_PATROL_TILES + 1);
             Direction dir = fallback.x() == minX ? Direction.RIGHT : Direction.LEFT;
             movingStone.relocatePatrol(fallback, dir, minX, minX + MOVING_PATROL_TILES - 1, fallback.y(), fallback.y());
         } else {
-            int minY = Math.min(fallback.y(), GRID_ROWS - MOVING_PATROL_TILES);
+            int minY = Math.min(fallback.y(), PLAY_MAX_Y - MOVING_PATROL_TILES + 1);
             Direction dir = fallback.y() == minY ? Direction.UP : Direction.DOWN;
             movingStone.relocatePatrol(fallback, dir, fallback.x(), fallback.x(), minY, minY + MOVING_PATROL_TILES - 1);
         }
@@ -252,6 +322,7 @@ public class GamePanel {
 
         // 4. Tabrak Batu Statis (Wall) atau Rintangan Bergerak
         if (wall.hitsSnake(snake)) {
+            stoneTimer = 0f;
             wall.onCollision(snake);
             triggerCrash(true);
             return;
@@ -289,21 +360,26 @@ public class GamePanel {
         }
     }
 
-    private Position randomFreePosition() {
-        Position candidate;
-        do {
+    private Position randomFreePosition(boolean avoidFrontOfHead) {
+        int maxAttempts = GRID_COLS * GRID_ROWS * 4;
+        Position candidate = null;
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
             candidate = new Position(
                 MathUtils.random(PLAY_MIN_X, PLAY_MAX_X),
                 MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y)
             );
-        } while (snake.occupies(candidate)
-            || candidate.equals(wall.getPosition())
-            || candidate.equals(movingStone.getPosition())
-            || candidate.equals(apple.getPosition())
-            || candidate.equals(bombPos)
-            || candidate.equals(boostPos)
-            || candidate.equals(shrinkPos)
-            || candidate.equals(slowPos));
+            if (!isPositionBlocked(candidate, avoidFrontOfHead)) {
+                return candidate;
+            }
+        }
+        for (int x = PLAY_MIN_X; x <= PLAY_MAX_X; x++) {
+            for (int y = PLAY_MIN_Y; y <= PLAY_MAX_Y; y++) {
+                Position fallback = new Position(x, y);
+                if (!isPositionBlocked(fallback, false)) {
+                    return fallback;
+                }
+            }
+        }
         return candidate;
     }
 
@@ -314,7 +390,7 @@ public class GamePanel {
         if (apple.isActive() && candidate.equals(apple.getPosition())) {
             return true;
         }
-        if (candidate.equals(stonePos) || candidate.equals(bombPos)) {
+        if ((wall.isActive() && candidate.equals(wall.getPosition())) || candidate.equals(bombPos)) {
             return true;
         }
         if (movingStone.isActive() && candidate.equals(movingStone.getPosition())) {
@@ -423,44 +499,54 @@ public class GamePanel {
         batch.end();
     }
 
-        // Render tubuh ular (dengan animasi mundur 1 kotak saat baru menabrak)
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-        shapeRenderer.setColor(gameOver ? 0.85f : 0.2f, gameOver ? 0.2f : 0.85f, 0.3f, 1f);
+    private void renderSnake(SpriteBatch batch, AssetManager assets) {
+        List<Position> segments = snake.getBodyList();
+        if (segments.isEmpty()) return;
 
-        List<Position> currentBody = new ArrayList<>();
-        for (Position segment : snake.getBody()) {
-            currentBody.add(segment);
-        }
+        Texture headTex = assets.getTexture("snake_head");
+        Texture bodyTex = assets.getTexture("snake_body");
+        Texture cornerCwTex = assets.getTexture("snake_corner_cw");
+        Texture cornerCcwTex = assets.getTexture("snake_corner_ccw");
+        Texture tailTex = assets.getTexture("snake_tail");
 
-        if (bounceTimer > 0f && bounceFromBody.size() == currentBody.size()) {
-            float t = 1f - (bounceTimer / BOUNCE_DURATION);
-            float eased = 1f - (1f - t) * (1f - t);
+        // Fallback ke ShapeRenderer jika tekstur gambar tidak tersedia
+        if (headTex == null && bodyTex == null && tailTex == null) {
+            batch.end();
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+            shapeRenderer.setColor(gameOver ? 0.85f : 0.2f, gameOver ? 0.2f : 0.85f, 0.3f, 1f);
 
-            for (int i = 0; i < currentBody.size(); i++) {
-                Position from = bounceFromBody.get(i);
-                Position to = currentBody.get(i);
+            if (bounceTimer > 0f && bounceFromBody.size() == segments.size()) {
+                float t = 1f - (bounceTimer / BOUNCE_DURATION);
+                float eased = 1f - (1f - t) * (1f - t);
 
-                // Tutup celah siku jika tubuh ular sedang berbelok saat mundur
-                if (i > 0) {
-                    Position prevFrom = bounceFromBody.get(i - 1);
-                    Position prevTo = currentBody.get(i - 1);
-                    boolean prevHorizontal = prevTo.x() != prevFrom.x();
-                    boolean currVertical = to.y() != from.y();
-                    boolean prevVertical = prevTo.y() != prevFrom.y();
-                    boolean currHorizontal = to.x() != from.x();
-                    if ((prevHorizontal && currVertical) || (prevVertical && currHorizontal)) {
-                        shapeRenderer.rect(OFFSET_X + from.x() * TILE_SIZE, OFFSET_Y + from.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                for (int i = 0; i < segments.size(); i++) {
+                    Position from = bounceFromBody.get(i);
+                    Position to = segments.get(i);
+
+                    if (i > 0) {
+                        Position prevFrom = bounceFromBody.get(i - 1);
+                        Position prevTo = segments.get(i - 1);
+                        boolean prevHorizontal = prevTo.x() != prevFrom.x();
+                        boolean currVertical = to.y() != from.y();
+                        boolean prevVertical = prevTo.y() != prevFrom.y();
+                        boolean currHorizontal = to.x() != from.x();
+                        if ((prevHorizontal && currVertical) || (prevVertical && currHorizontal)) {
+                            shapeRenderer.rect(OFFSET_X + from.x() * TILE_SIZE, OFFSET_Y + from.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        }
                     }
-                }
 
-                float drawX = OFFSET_X + MathUtils.lerp(from.x(), to.x(), eased) * TILE_SIZE;
-                float drawY = OFFSET_Y + MathUtils.lerp(from.y(), to.y(), eased) * TILE_SIZE;
-                shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
+                    float drawX = OFFSET_X + MathUtils.lerp(from.x(), to.x(), eased) * TILE_SIZE;
+                    float drawY = OFFSET_Y + MathUtils.lerp(from.y(), to.y(), eased) * TILE_SIZE;
+                    shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
+                }
+            } else {
+                for (Position segment : segments) {
+                    shapeRenderer.rect(OFFSET_X + segment.x() * TILE_SIZE, OFFSET_Y + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
             }
-        } else {
-            for (Position segment : currentBody) {
-                shapeRenderer.rect(OFFSET_X + segment.x() * TILE_SIZE, OFFSET_Y + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-            }
+            shapeRenderer.end();
+            batch.begin();
+            return;
         }
 
         if (gameOver) {
@@ -470,6 +556,13 @@ public class GamePanel {
         }
 
         int size = segments.size();
+        boolean animatingBounce = bounceTimer > 0f && bounceFromBody.size() == size;
+        float eased = 1f;
+        if (animatingBounce) {
+            float t = 1f - (bounceTimer / BOUNCE_DURATION);
+            eased = 1f - (1f - t) * (1f - t);
+        }
+
         for (int i = 0; i < size; i++) {
             Position current = segments.get(i);
             Texture texture;
@@ -506,7 +599,14 @@ public class GamePanel {
             }
 
             if (texture != null) {
-                drawRotatedTile(batch, texture, current, rotation);
+                if (animatingBounce) {
+                    Position from = bounceFromBody.get(i);
+                    float tileX = MathUtils.lerp(from.x(), current.x(), eased);
+                    float tileY = MathUtils.lerp(from.y(), current.y(), eased);
+                    drawRotatedTile(batch, texture, tileX, tileY, rotation);
+                } else {
+                    drawRotatedTile(batch, texture, current.x(), current.y(), rotation);
+                }
             }
         }
 
@@ -567,10 +667,10 @@ public class GamePanel {
         return 0f;
     }
 
-    private void drawRotatedTile(SpriteBatch batch, Texture texture, Position pos, float rotation) {
-        if (texture == null || pos == null) return;
-        float x = OFFSET_X + pos.x() * TILE_SIZE;
-        float y = OFFSET_Y + pos.y() * TILE_SIZE;
+    private void drawRotatedTile(SpriteBatch batch, Texture texture, float tileX, float tileY, float rotation) {
+        if (texture == null) return;
+        float x = OFFSET_X + tileX * TILE_SIZE;
+        float y = OFFSET_Y + tileY * TILE_SIZE;
         float halfSize = TILE_SIZE / 2f;
         batch.draw(
             texture,

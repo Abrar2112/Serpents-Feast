@@ -4,12 +4,14 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 
 public class Snake {
     private static final int MAX_TAIL_HISTORY = 4;
 
     private final Deque<Position> body = new ArrayDeque<>();
     private final Deque<Position> tailHistory = new ArrayDeque<>();
+    private final Deque<Direction> directionQueue = new ArrayDeque<>();
     private Direction direction = Direction.RIGHT;
     private boolean growNext = false;
     private boolean grewOnLastMove = false;
@@ -106,10 +108,6 @@ public class Snake {
 
     private boolean isWithinBounds(Position p, int minX, int maxX, int minY, int maxY) {
         return p.x() >= minX && p.x() <= maxX && p.y() >= minY && p.y() <= maxY;
-    }
-
-    public Direction getDirection() {
-        return direction;
     }
 
     // Fitur Power-Up Shrink diaktifkan
