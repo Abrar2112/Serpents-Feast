@@ -1,5 +1,6 @@
 package com.serpentsfeast.frontend.systems;
 
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
@@ -65,6 +66,9 @@ public class AssetManager {
         int srcW = src.getWidth();
         int srcH = src.getHeight();
         int size = Math.min(srcW, srcH);
+        if (Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.WebGL) {
+            size = Math.min(128, size);
+        }
         Pixmap dst = new Pixmap(size, size, Pixmap.Format.RGBA8888);
         dst.setBlending(Pixmap.Blending.None);
 
@@ -73,7 +77,7 @@ public class AssetManager {
             double ny = (size - 1 - py) / maxIndex;
             for (int px = 0; px < size; px++) {
                 double nx = px / maxIndex;
-                double r = Math.hypot(nx, ny);
+                double r = Math.sqrt(nx * nx + ny * ny);
                 if (r <= 0.0 || r >= 1.0) {
                     dst.drawPixel(px, py, 0);
                     continue;
@@ -160,13 +164,17 @@ public class AssetManager {
     }
 
     private FileHandle resolveFileHandle(String path) {
-        FileHandle localHandle = Gdx.files.local(path);
-        if (localHandle.exists()) {
-            return localHandle;
-        }
         FileHandle internalHandle = Gdx.files.internal(path);
         if (internalHandle.exists()) {
             return internalHandle;
+        }
+        if (Gdx.app != null && Gdx.app.getType() != Application.ApplicationType.WebGL) {
+            try {
+                FileHandle localHandle = Gdx.files.local(path);
+                if (localHandle.exists()) {
+                    return localHandle;
+                }
+            } catch (Exception ignored) {}
         }
         return null;
     }

@@ -3,7 +3,6 @@ package com.serpentsfeast.frontend.model;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.Iterator;
 import java.util.List;
 
 public class Snake {
@@ -98,9 +97,9 @@ public class Snake {
     private Position extrapolateTail() {
         if (body.size() < 2) return null;
 
-        Iterator<Position> it = body.descendingIterator();
-        Position tail = it.next();
-        Position beforeTail = it.next();
+        List<Position> segments = getBodyList();
+        Position tail = segments.get(segments.size() - 1);
+        Position beforeTail = segments.get(segments.size() - 2);
         int dx = tail.x() - beforeTail.x();
         int dy = tail.y() - beforeTail.y();
         return new Position(tail.x() + dx, tail.y() + dy);

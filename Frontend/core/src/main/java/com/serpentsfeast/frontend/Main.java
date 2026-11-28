@@ -4,23 +4,40 @@ import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Preferences;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.serpentsfeast.frontend.audio.AudioManager;
 import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
 import com.serpentsfeast.frontend.model.Snake;
+import com.serpentsfeast.frontend.network.BackendFacade;
+import com.serpentsfeast.frontend.network.ScoreEntry;
+import com.serpentsfeast.frontend.network.UserSession;
 import com.serpentsfeast.frontend.systems.AssetManager;
+import com.serpentsfeast.frontend.ui.AuthScreen;
 import com.serpentsfeast.frontend.ui.GamePanel;
+import com.serpentsfeast.frontend.ui.LeaderboardOverlay;
+
+import java.util.List;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Main extends ApplicationAdapter {
     // Ukuran resolusi virtual dunia game
     public static final float VIRTUAL_WIDTH = 640f;
     public static final float VIRTUAL_HEIGHT = 512f;
+    private static final int LEADERBOARD_LIMIT = 10;
+
+    private enum AppScreen {
+        AUTH,
+        MENU,
+        LEADERBOARD,
+        PLAYING
+    }
 
     private SpriteBatch batch;
     private BitmapFont font;
@@ -29,10 +46,15 @@ public class Main extends ApplicationAdapter {
     private Snake snake;
     private GamePanel gamePanel;
 
-    // --- Menu, Pause, High Score ---
-    private boolean inMenu = true;
+    private BackendFacade backend;
+    private AuthScreen authScreen;
+    private LeaderboardOverlay leaderboardOverlay;
+    private UserSession currentSession;
+    private AppScreen currentScreen = AppScreen.AUTH;
+
+    // --- Pause & High Score ---
     private boolean paused = false;
-    private boolean scoreSaved = false;
+    private boolean scoreSubmitted = false;
     private int highScore;
     private Preferences prefs;
 
@@ -50,13 +72,26 @@ public class Main extends ApplicationAdapter {
         prefs = Gdx.app.getPreferences("serpentsfeast");
         highScore = prefs.getInteger("highScore", 0);
 
-        // Inisialisasi Aset Gambar
+        backend = new BackendFacade();
+        leaderboardOverlay = new LeaderboardOverlay();
+        authScreen = new AuthScreen(backend, viewport, new AuthScreen.AuthSuccessListener() {
+            @Override
+            public void onAuthenticated(UserSession session) {
+                currentSession = session;
+                currentScreen = AppScreen.MENU;
+                Gdx.input.setInputProcessor(null);
+                AudioManager.getInstance().playBGM();
+            }
+        });
+
+        // Inisialisasi Aset Gambar & Audio
         AssetManager.getInstance();
+        AudioManager.getInstance().init();
         initGame();
 
-        // Inisialisasi Audio Sistem & Jalankan Musik Latar (BGM)
-        AudioManager.getInstance().init();
-        AudioManager.getInstance().playBGM();
+        // Mulai di layar Login / Buat Akun
+        currentScreen = AppScreen.AUTH;
+        Gdx.input.setInputProcessor(authScreen.getInputProcessor());
     }
 
     @Override
@@ -70,54 +105,48 @@ public class Main extends ApplicationAdapter {
         }
         snake = new Snake(new Position(8, 6));
         gamePanel = new GamePanel(snake);
-        scoreSaved = false;
+        scoreSubmitted = false;
         paused = false;
+        leaderboardOverlay.clear();
     }
 
     @Override
     public void render() {
         viewport.apply();
         camera.update();
-
-        if (inMenu) {
-            renderMenu();
-            return;
-        }
-
         float delta = Gdx.graphics.getDeltaTime();
 
-        handleInput();
-        if (!paused) {
-            gamePanel.update(delta);
+        switch (currentScreen) {
+            case AUTH:
+                authScreen.render(delta, camera, batch, font);
+                return;
+            case MENU:
+                renderMenu();
+                return;
+            case LEADERBOARD:
+                renderLeaderboardScreen();
+                return;
+            case PLAYING:
+            default:
+                renderPlaying(delta);
+                return;
         }
-
-        // Simpan high score sekali saat game over
-        if (gamePanel.isGameOver() && !scoreSaved) {
-            scoreSaved = true;
-            if (gamePanel.getScore() > highScore) {
-                highScore = gamePanel.getScore();
-                prefs.putInteger("highScore", highScore);
-                prefs.flush();
-            }
-        }
-
-        // Render arena game (Tiled Map, ular, apel, batu, rintangan bergerak, bom, power-up)
-        gamePanel.render(camera);
-
-        // Render HUD
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        String status = gamePanel.isGameOver() ? "  [GAME OVER - R: Restart | Esc: Menu]"
-            : paused ? "  [PAUSED - P: Resume | Esc: Menu]" : "";
-        font.draw(batch, "Score: " + gamePanel.getScore() + "   Best: " + highScore + status, 16, 496);
-        font.draw(batch, "WASD / Arrows: Move   |   [P] Pause   |   [M] Mute   |   [1-5] Test SFX", 16, 472);
-        batch.end();
     }
 
     private void renderMenu() {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
             initGame();
-            inMenu = false;
+            AudioManager.getInstance().playBGM();
+            currentScreen = AppScreen.PLAYING;
+            return;
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.L)) {
+            openStandaloneLeaderboard();
+            return;
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.O)) {
+            logoutToAuth();
+            return;
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
             AudioManager.getInstance().toggleMute();
@@ -127,11 +156,116 @@ public class Main extends ApplicationAdapter {
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.draw(batch, "SERPENT'S FEAST", 250, 320);
-        font.draw(batch, "High Score: " + highScore, 255, 280);
-        font.draw(batch, "Press ENTER / SPACE to Play", 220, 230);
-        font.draw(batch, "[M] Mute", 275, 190);
+        font.setColor(0.35f, 0.95f, 0.52f, 1f);
+        font.draw(batch, "SERPENT'S FEAST", 0, 355, VIRTUAL_WIDTH, Align.center, false);
+
+        font.setColor(0.95f, 0.88f, 0.45f, 1f);
+        String playerLabel = currentSession != null ? currentSession.getUsername() : "-";
+        font.draw(batch, "Pemain: " + playerLabel + "   |   High Score: " + highScore, 0, 315, VIRTUAL_WIDTH, Align.center, false);
+
+        font.setColor(Color.WHITE);
+        font.draw(batch, "Press [ENTER] / [SPACE] to Play", 0, 255, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[L] Lihat Leaderboard Database", 0, 222, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[M] Mute Audio   |   [O] Logout / Ganti Akun", 0, 188, VIRTUAL_WIDTH, Align.center, false);
         batch.end();
+    }
+
+    private void renderLeaderboardScreen() {
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            currentScreen = AppScreen.MENU;
+            return;
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.L)) {
+            refreshLeaderboard("Memuat ulang leaderboard...");
+        }
+
+        Gdx.gl.glClearColor(0.08f, 0.09f, 0.08f, 1f);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+        String username = currentSession != null ? currentSession.getUsername() : "-";
+        leaderboardOverlay.render(camera, batch, font, false, username, 0, highScore);
+    }
+
+    private void renderPlaying(float delta) {
+        handleInput();
+        if (!paused) {
+            gamePanel.update(delta);
+        }
+
+        // Simpan skor ke database & tampilkan leaderboard sekali saat game over
+        if (gamePanel.isGameOver() && !scoreSubmitted) {
+            onGameOverReached();
+        }
+
+        // Render arena game (Tiled Map, ular, apel, batu, rintangan bergerak, bom, power-up)
+        gamePanel.render(camera);
+
+        // Render HUD atas
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        font.setColor(Color.WHITE);
+        String playerName = currentSession != null ? currentSession.getUsername() : "-";
+        String status = paused ? "  [PAUSED - P: Resume | Esc: Menu]" : "";
+        font.draw(batch, "Player: " + playerName + "   Score: " + gamePanel.getScore() + "   Best: " + highScore + status, 16, 496);
+        font.draw(batch, "WASD / Arrows: Move   |   [P] Pause   |   [M] Mute   |   [Esc] Menu", 16, 472);
+        batch.end();
+
+        // Tampilkan tampilan Leaderboard dari database saat Game Over
+        if (gamePanel.isGameOver()) {
+            leaderboardOverlay.render(camera, batch, font, true, playerName, gamePanel.getScore(), highScore);
+        }
+    }
+
+    private void onGameOverReached() {
+        scoreSubmitted = true;
+        int finalScore = gamePanel.getScore();
+        if (finalScore > highScore) {
+            highScore = finalScore;
+            prefs.putInteger("highScore", highScore);
+            prefs.flush();
+        }
+
+        leaderboardOverlay.setLoading("Menyimpan skor ke database...");
+        backend.submitScore(currentSession, finalScore, new BackendFacade.ResultCallback<ScoreEntry>() {
+            @Override
+            public void onSuccess(ScoreEntry saved) {
+                refreshLeaderboard("Skor " + saved.getPoint() + " tersimpan sebagai " + saved.getPlayerName() + "!");
+            }
+        }, new BackendFacade.ErrorCallback() {
+            @Override
+            public void onError(String errorMessage) {
+                leaderboardOverlay.setStatus(errorMessage);
+            }
+        });
+    }
+
+    private void openStandaloneLeaderboard() {
+        currentScreen = AppScreen.LEADERBOARD;
+        refreshLeaderboard("Leaderboard terbaru dari database");
+    }
+
+    private void refreshLeaderboard(final String successBanner) {
+        leaderboardOverlay.setLoading("Memuat leaderboard dari database...");
+        backend.fetchLeaderboard(LEADERBOARD_LIMIT, new BackendFacade.ResultCallback<List<ScoreEntry>>() {
+            @Override
+            public void onSuccess(List<ScoreEntry> entries) {
+                leaderboardOverlay.setEntries(entries, successBanner);
+            }
+        }, new BackendFacade.ErrorCallback() {
+            @Override
+            public void onError(String errorMessage) {
+                leaderboardOverlay.setStatus(errorMessage);
+            }
+        });
+    }
+
+    private void logoutToAuth() {
+        currentSession = null;
+        paused = false;
+        scoreSubmitted = false;
+        leaderboardOverlay.clear();
+        authScreen.resetForLogout();
+        currentScreen = AppScreen.AUTH;
+        Gdx.input.setInputProcessor(authScreen.getInputProcessor());
     }
 
     private void handleInput() {
@@ -139,23 +273,38 @@ public class Main extends ApplicationAdapter {
 
         // Kembali ke menu
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            inMenu = true;
+            currentScreen = AppScreen.MENU;
             return;
         }
 
-        if (gamePanel.isGameOver() && Gdx.input.isKeyJustPressed(Input.Keys.R)) {
-            initGame();
+        if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
+            audio.toggleMute();
+        }
+
+        if (gamePanel.isGameOver()) {
+            if (Gdx.input.isKeyJustPressed(Input.Keys.R)) {
+                initGame();
+                return;
+            }
+            if (Gdx.input.isKeyJustPressed(Input.Keys.L)) {
+                refreshLeaderboard("Leaderboard diperbarui dari database");
+                return;
+            }
+            if (Gdx.input.isKeyJustPressed(Input.Keys.O)) {
+                logoutToAuth();
+                return;
+            }
             return;
         }
 
         // Pause / Resume
-        if (!gamePanel.isGameOver() && Gdx.input.isKeyJustPressed(Input.Keys.P)) {
+        if (Gdx.input.isKeyJustPressed(Input.Keys.P)) {
             paused = !paused;
             if (paused) audio.pauseBGM(); else audio.resumeBGM();
         }
 
         // Arah ular hanya diproses saat tidak pause dan belum game over
-        if (!paused && !gamePanel.isGameOver()) {
+        if (!paused) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.W) || Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
                 snake.setDirection(Direction.UP);
                 audio.playMove();
@@ -178,6 +327,12 @@ public class Main extends ApplicationAdapter {
         font.dispose();
         if (gamePanel != null) {
             gamePanel.dispose();
+        }
+        if (authScreen != null) {
+            authScreen.dispose();
+        }
+        if (leaderboardOverlay != null) {
+            leaderboardOverlay.dispose();
         }
         AudioManager.getInstance().dispose();
         AssetManager.getInstance().dispose();

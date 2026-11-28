@@ -1,4 +1,6 @@
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
+java.sourceCompatibility = JavaVersion.VERSION_11
+java.targetCompatibility = JavaVersion.VERSION_11
 eclipse.project.name = appName + '-core'
 
 dependencies {
