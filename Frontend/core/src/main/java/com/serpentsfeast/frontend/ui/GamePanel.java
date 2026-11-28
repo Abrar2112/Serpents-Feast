@@ -23,6 +23,7 @@ import com.serpentsfeast.frontend.obstacle.MovingObstacle;
 import com.serpentsfeast.frontend.obstacle.Wall;
 import com.serpentsfeast.frontend.systems.AssetManager;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class GamePanel {
@@ -104,7 +105,7 @@ public class GamePanel {
     private float bombTimer = 0f;
     private float movingStoneTimer = 0f;
 
-    private final List<TimedPowerUp> powerUps = List.of(
+    private final List<TimedPowerUp> powerUps = Arrays.asList(
         new TimedPowerUp(PowerUpType.BOOST),
         new TimedPowerUp(PowerUpType.SHRINK),
         new TimedPowerUp(PowerUpType.SLOW)
@@ -354,9 +355,17 @@ public class GamePanel {
 
     private void applyPowerUp(PowerUpType type) {
         switch (type) {
-            case BOOST -> moveInterval = Math.max(0.06f, moveInterval - 0.03f);
-            case SHRINK -> snake.shrink(2);
-            case SLOW -> moveInterval = Math.min(0.30f, moveInterval + 0.04f);
+            case BOOST:
+                moveInterval = Math.max(0.06f, moveInterval - 0.03f);
+                break;
+            case SHRINK:
+                snake.shrink(2);
+                break;
+            case SLOW:
+                moveInterval = Math.min(0.30f, moveInterval + 0.04f);
+                break;
+            default:
+                break;
         }
     }
 
@@ -619,12 +628,18 @@ public class GamePanel {
         }
         Direction dir = snake.getDirection();
         if (dir != null) {
-            return switch (dir) {
-                case RIGHT -> 0f;
-                case UP -> 90f;
-                case LEFT -> 180f;
-                case DOWN -> 270f;
-            };
+            switch (dir) {
+                case RIGHT:
+                    return 0f;
+                case UP:
+                    return 90f;
+                case LEFT:
+                    return 180f;
+                case DOWN:
+                    return 270f;
+                default:
+                    return 0f;
+            }
         }
         return 0f;
     }
