@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.maps.MapLayer;
@@ -14,11 +15,13 @@ import com.badlogic.gdx.maps.tiled.TmxMapLoader;
 import com.badlogic.gdx.maps.tiled.renderers.OrthogonalTiledMapRenderer;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Matrix4;
+import com.badlogic.gdx.utils.Align;
 import com.serpentsfeast.frontend.audio.AudioManager;
 import com.serpentsfeast.frontend.entity.Apple;
 import com.serpentsfeast.frontend.model.Direction;
 import com.serpentsfeast.frontend.model.Position;
 import com.serpentsfeast.frontend.model.Snake;
+import com.serpentsfeast.frontend.obstacle.Bomb;
 import com.serpentsfeast.frontend.obstacle.MovingObstacle;
 import com.serpentsfeast.frontend.obstacle.Wall;
 import com.serpentsfeast.frontend.systems.AssetManager;
@@ -41,6 +44,8 @@ public class GamePanel {
 
     private static final float OBSTACLE_RELOCATE_SECONDS = 10f;
     private static final float MOVING_OBSTACLE_RELOCATE_SECONDS = 5f;
+    private static final float BOMB_FUSE_SECONDS = 5f;
+    private static final float BOMB_RESPAWN_DELAY_SECONDS = 0.65f;
     private static final int MOVING_PATROL_TILES = 3;
     private static final float POWERUP_DURATION_SECONDS = 10f;
     private static final float POWERUP_RESPAWN_DELAY_SECONDS = 10f;
@@ -85,6 +90,7 @@ public class GamePanel {
 
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
+    private final BitmapFont countdownFont;
     private final Snake snake;
 
     private TiledMap tiledMap;
@@ -99,10 +105,11 @@ public class GamePanel {
         PLAY_MIN_X, PLAY_MAX_X,
         PLAY_MIN_Y, PLAY_MAX_Y
     );
+    private final Bomb bomb = new Bomb(new Position(3, 9), BOMB_FUSE_SECONDS, Bomb.DEFAULT_BLAST_RADIUS);
+    private final ExplosionEffect explosionEffect = new ExplosionEffect();
 
-    private Position bombPos = new Position(3, 9);
     private float stoneTimer = 0f;
-    private float bombTimer = 0f;
+    private float bombRespawnTimer = 0f;
     private float movingStoneTimer = 0f;
 
     private final List<TimedPowerUp> powerUps = Arrays.asList(
@@ -121,6 +128,9 @@ public class GamePanel {
     public GamePanel(Snake snake) {
         this.batch = new SpriteBatch();
         this.shapeRenderer = new ShapeRenderer();
+        this.countdownFont = new BitmapFont();
+        this.countdownFont.setUseIntegerPositions(false);
+        this.countdownFont.getData().setScale(0.85f);
         this.snake = snake;
 
         try {
@@ -140,14 +150,16 @@ public class GamePanel {
         apple.setActive(false);
         wall.setActive(false);
         movingStone.setActive(false);
-        bombPos = null;
+        bomb.setActive(false);
+        bombRespawnTimer = 0f;
+        explosionEffect.reset();
         for (TimedPowerUp powerUp : powerUps) {
             powerUp.deactivate();
         }
 
         apple.respawn(randomFreePosition(false));
         wall.reset(randomFreePosition(true));
-        bombPos = randomFreePosition(true);
+        bomb.reset(randomFreePosition(true));
         relocateMovingStoneRandomly();
         for (TimedPowerUp powerUp : powerUps) {
             powerUp.spawn(randomFreePosition(false));
@@ -155,6 +167,8 @@ public class GamePanel {
     }
 
     public void update(float delta) {
+        explosionEffect.update(delta);
+
         if (gameOver) {
             if (bounceTimer > 0f) {
                 bounceTimer = Math.max(0f, bounceTimer - delta);
@@ -189,10 +203,9 @@ public class GamePanel {
             wall.reset(randomFreePosition(true));
         }
 
-        bombTimer += delta;
-        if (bombTimer >= OBSTACLE_RELOCATE_SECONDS) {
-            bombTimer = 0f;
-            bombPos = randomFreePosition(true);
+        updateBomb(delta);
+        if (gameOver) {
+            return;
         }
 
         movingStoneTimer += delta;
@@ -200,6 +213,45 @@ public class GamePanel {
             movingStoneTimer = 0f;
             relocateMovingStoneRandomly();
         }
+    }
+
+    private void updateBomb(float delta) {
+        if (bomb.isActive()) {
+            bomb.update(delta);
+            if (bomb.isFuseExpired()) {
+                detonateBomb(false);
+            }
+        } else {
+            bombRespawnTimer += delta;
+            if (bombRespawnTimer >= BOMB_RESPAWN_DELAY_SECONDS) {
+                bombRespawnTimer = 0f;
+                bomb.reset(randomFreePosition(true));
+            }
+        }
+    }
+
+    private void detonateBomb(boolean directContact) {
+        Position blastCenter = bomb.getPosition();
+        if (blastCenter == null) {
+            return;
+        }
+
+        bomb.onCollision(snake);
+        explosionEffect.trigger(blastCenter, bomb.getBlastRadius(), TILE_SIZE);
+        boolean snakeHit = directContact || bomb.hitsAnySegmentInBlastRadius(snake);
+        bomb.detonate();
+        bombRespawnTimer = 0f;
+
+        if (snakeHit) {
+            triggerExplosionGameOver();
+        }
+    }
+
+    private void triggerExplosionGameOver() {
+        // Ledakan bom langsung mengakhiri permainan tanpa animasi pantulan mundur
+        bounceFromBody.clear();
+        bounceTimer = 0f;
+        gameOver = true;
     }
 
     private void relocateMovingStoneRandomly() {
@@ -335,11 +387,9 @@ public class GamePanel {
             return;
         }
 
-        // 5. Tabrak Bom
-        if (head.equals(bombPos)) {
-            bombTimer = 0f;
-            audio.playBomb();
-            triggerCrash(true);
+        // 5. Tabrak Bom (langsung meledak tanpa ular memantul mundur)
+        if (bomb.hitsSnake(snake)) {
+            detonateBomb(true);
             return;
         }
 
@@ -399,7 +449,8 @@ public class GamePanel {
         if (apple.isActive() && candidate.equals(apple.getPosition())) {
             return true;
         }
-        if ((wall.isActive() && candidate.equals(wall.getPosition())) || candidate.equals(bombPos)) {
+        if ((wall.isActive() && candidate.equals(wall.getPosition()))
+                || (bomb.isActive() && candidate.equals(bomb.getPosition()))) {
             return true;
         }
         if (movingStone.isActive() && candidate.equals(movingStone.getPosition())) {
@@ -441,8 +492,13 @@ public class GamePanel {
             batch.setProjectionMatrix(camera.combined);
         }
 
-        float arenaX = OFFSET_X;
-        float arenaY = OFFSET_Y;
+        float shakeX = explosionEffect.getShakeOffset(4f);
+        float shakeY = explosionEffect.getShakeOffset(4f);
+        float renderOriginX = OFFSET_X + shakeX;
+        float renderOriginY = OFFSET_Y + shakeY;
+
+        float arenaX = renderOriginX;
+        float arenaY = renderOriginY;
         float arenaWidth = GRID_COLS * TILE_SIZE;
         float arenaHeight = GRID_ROWS * TILE_SIZE;
         float borderWidth = 4f;
@@ -455,9 +511,9 @@ public class GamePanel {
             shapeRenderer.rect(arenaX, arenaY, arenaWidth, arenaHeight);
             shapeRenderer.end();
 
-            // Pasang kamera & geser ke posisi arena (OFFSET_X = 32, OFFSET_Y = 24)
+            // Pasang kamera & geser ke posisi arena
             mapRenderer.setView(camera);
-            Matrix4 mapMatrix = camera.combined.cpy().translate(OFFSET_X, OFFSET_Y, 0);
+            Matrix4 mapMatrix = camera.combined.cpy().translate(renderOriginX, renderOriginY, 0);
             mapRenderer.getBatch().setProjectionMatrix(mapMatrix);
 
             // Render layer Tiled Map
@@ -483,32 +539,207 @@ public class GamePanel {
             shapeRenderer.end();
         }
 
+        // Render area bahaya 3x3 di sekitar bom aktif
+        renderBombDangerZone(renderOriginX, renderOriginY);
+
         AssetManager assets = AssetManager.getInstance();
 
         // Render seluruh elemen gambar & ular
         batch.begin();
         if (apple.isActive()) {
-            drawElement(assets.getTexture("apple"), apple.getPosition());
+            drawElement(assets.getTexture("apple"), apple.getPosition(), renderOriginX, renderOriginY);
         }
         if (wall.isActive()) {
-            drawElement(assets.getTexture("stone"), wall.getPosition());
+            drawElement(assets.getTexture("stone"), wall.getPosition(), renderOriginX, renderOriginY);
         }
         if (movingStone.isActive()) {
-            drawElement(assets.getTexture("stone"), movingStone.getPosition());
+            drawElement(assets.getTexture("stone"), movingStone.getPosition(), renderOriginX, renderOriginY);
         }
-        drawElement(assets.getTexture("bomb"), bombPos);
+        if (bomb.isActive()) {
+            drawBomb(batch, assets.getTexture("bomb"), renderOriginX, renderOriginY);
+        }
         for (TimedPowerUp powerUp : powerUps) {
             if (powerUp.active) {
-                drawElement(assets.getTexture(powerUp.type.textureKey), powerUp.position);
+                drawElement(assets.getTexture(powerUp.type.textureKey), powerUp.position, renderOriginX, renderOriginY);
             }
         }
 
         // Render ular (kepala, badan, ekor dengan rotasi & belokan halus)
-        renderSnake(batch, assets);
+        renderSnake(batch, assets, renderOriginX, renderOriginY);
+        batch.end();
+
+        // Render bar & angka hitung mundur bom 5 detik
+        if (bomb.isActive()) {
+            renderBombFuseBar(renderOriginX, renderOriginY);
+            renderBombCountdownText(renderOriginX, renderOriginY);
+        }
+
+        // Render efek ledakan 3x3 di atas arena
+        explosionEffect.render(
+            shapeRenderer,
+            renderOriginX,
+            renderOriginY,
+            TILE_SIZE,
+            PLAY_MIN_X,
+            PLAY_MAX_X,
+            PLAY_MIN_Y,
+            PLAY_MAX_Y
+        );
+    }
+
+    private void renderBombDangerZone(float originX, float originY) {
+        Position bombPos = bomb.getPosition();
+        if (!bomb.isActive() || bombPos == null) {
+            return;
+        }
+
+        float remaining = bomb.getRemainingTime();
+        float progress = bomb.getFuseProgress();
+        float pulseFreq = remaining <= 2f ? 14f : 5f;
+        float pulse = 0.5f + 0.5f * MathUtils.sin(progress * bomb.getFuseDuration() * pulseFreq);
+
+        float fillAlpha = remaining <= 2f
+            ? (0.16f + 0.20f * pulse)
+            : (0.06f + 0.06f * pulse);
+        float borderAlpha = remaining <= 2f
+            ? (0.55f + 0.35f * pulse)
+            : (0.25f + 0.15f * pulse);
+
+        float r = 1f;
+        float g = MathUtils.lerp(0.55f, 0.16f, progress);
+        float b = 0.10f;
+
+        int radius = bomb.getBlastRadius();
+        int bx0 = Math.max(PLAY_MIN_X, bombPos.x() - radius);
+        int bx1 = Math.min(PLAY_MAX_X, bombPos.x() + radius);
+        int by0 = Math.max(PLAY_MIN_Y, bombPos.y() - radius);
+        int by1 = Math.min(PLAY_MAX_Y, bombPos.y() + radius);
+        if (bx0 > bx1 || by0 > by1) {
+            return;
+        }
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        shapeRenderer.setColor(r, g, b, fillAlpha);
+        for (int gx = bx0; gx <= bx1; gx++) {
+            for (int gy = by0; gy <= by1; gy++) {
+                shapeRenderer.rect(
+                    originX + gx * TILE_SIZE + 1f,
+                    originY + gy * TILE_SIZE + 1f,
+                    TILE_SIZE - 2f,
+                    TILE_SIZE - 2f
+                );
+            }
+        }
+        shapeRenderer.end();
+
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
+        shapeRenderer.setColor(r, g, b, borderAlpha);
+        shapeRenderer.rect(
+            originX + bx0 * TILE_SIZE,
+            originY + by0 * TILE_SIZE,
+            (bx1 - bx0 + 1) * TILE_SIZE,
+            (by1 - by0 + 1) * TILE_SIZE
+        );
+        shapeRenderer.end();
+
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawBomb(SpriteBatch batch, Texture bombTex, float originX, float originY) {
+        Position pos = bomb.getPosition();
+        if (pos == null) {
+            return;
+        }
+        float remaining = bomb.getRemainingTime();
+        float progress = bomb.getFuseProgress();
+        float pulseFreq = remaining <= 2f ? 16f : 6f;
+        float pulse = 0.5f + 0.5f * MathUtils.sin(progress * bomb.getFuseDuration() * pulseFreq);
+
+        if (bombTex == null) {
+            return;
+        }
+
+        float scale = 1f + (remaining <= 2f ? 0.14f * pulse : 0.05f * pulse);
+        if (remaining <= 2f) {
+            batch.setColor(1f, 0.52f + 0.48f * (1f - pulse), 0.52f + 0.48f * (1f - pulse), 1f);
+        } else {
+            batch.setColor(Color.WHITE);
+        }
+
+        float x = originX + pos.x() * TILE_SIZE;
+        float y = originY + pos.y() * TILE_SIZE;
+        float halfSize = TILE_SIZE / 2f;
+        batch.draw(
+            bombTex,
+            x, y,
+            halfSize, halfSize,
+            TILE_SIZE, TILE_SIZE,
+            scale, scale,
+            0f,
+            0, 0,
+            bombTex.getWidth(), bombTex.getHeight(),
+            false, false
+        );
+        batch.setColor(Color.WHITE);
+    }
+
+    private void renderBombFuseBar(float originX, float originY) {
+        Position pos = bomb.getPosition();
+        if (pos == null) {
+            return;
+        }
+        float remainingRatio = 1f - bomb.getFuseProgress();
+        float barWidth = TILE_SIZE - 6f;
+        float barHeight = 4f;
+        float barX = originX + pos.x() * TILE_SIZE + 3f;
+        float barY = originY + pos.y() * TILE_SIZE + 2f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        shapeRenderer.setColor(0f, 0f, 0f, 0.72f);
+        shapeRenderer.rect(barX - 1f, barY - 1f, barWidth + 2f, barHeight + 2f);
+
+        if (bomb.getRemainingTime() <= 2f) {
+            shapeRenderer.setColor(1f, 0.24f, 0.16f, 0.95f);
+        } else {
+            shapeRenderer.setColor(1f, 0.78f, 0.20f, 0.95f);
+        }
+        shapeRenderer.rect(barX, barY, barWidth * remainingRatio, barHeight);
+        shapeRenderer.end();
+
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void renderBombCountdownText(float originX, float originY) {
+        Position pos = bomb.getPosition();
+        if (pos == null || countdownFont == null) {
+            return;
+        }
+        int secondsLeft = Math.max(1, MathUtils.ceil(bomb.getRemainingTime()));
+        String label = Integer.toString(secondsLeft);
+        float tileX = originX + pos.x() * TILE_SIZE;
+        float tileY = originY + pos.y() * TILE_SIZE;
+
+        batch.begin();
+        countdownFont.setColor(0f, 0f, 0f, 0.85f);
+        countdownFont.draw(batch, label, tileX + 1f, tileY + TILE_SIZE - 4f, TILE_SIZE, Align.center, false);
+
+        if (secondsLeft <= 2) {
+            countdownFont.setColor(1f, 0.30f, 0.22f, 1f);
+        } else {
+            countdownFont.setColor(1f, 0.94f, 0.35f, 1f);
+        }
+        countdownFont.draw(batch, label, tileX, tileY + TILE_SIZE - 3f, TILE_SIZE, Align.center, false);
+        countdownFont.setColor(Color.WHITE);
         batch.end();
     }
 
-    private void renderSnake(SpriteBatch batch, AssetManager assets) {
+    private void renderSnake(SpriteBatch batch, AssetManager assets, float originX, float originY) {
         List<Position> segments = snake.getBodyList();
         if (segments.isEmpty()) return;
 
@@ -540,17 +771,17 @@ public class GamePanel {
                         boolean prevVertical = prevTo.y() != prevFrom.y();
                         boolean currHorizontal = to.x() != from.x();
                         if ((prevHorizontal && currVertical) || (prevVertical && currHorizontal)) {
-                            shapeRenderer.rect(OFFSET_X + from.x() * TILE_SIZE, OFFSET_Y + from.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                            shapeRenderer.rect(originX + from.x() * TILE_SIZE, originY + from.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
                         }
                     }
 
-                    float drawX = OFFSET_X + MathUtils.lerp(from.x(), to.x(), eased) * TILE_SIZE;
-                    float drawY = OFFSET_Y + MathUtils.lerp(from.y(), to.y(), eased) * TILE_SIZE;
+                    float drawX = originX + MathUtils.lerp(from.x(), to.x(), eased) * TILE_SIZE;
+                    float drawY = originY + MathUtils.lerp(from.y(), to.y(), eased) * TILE_SIZE;
                     shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
                 }
             } else {
                 for (Position segment : segments) {
-                    shapeRenderer.rect(OFFSET_X + segment.x() * TILE_SIZE, OFFSET_Y + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    shapeRenderer.rect(originX + segment.x() * TILE_SIZE, originY + segment.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
                 }
             }
             shapeRenderer.end();
@@ -612,9 +843,9 @@ public class GamePanel {
                     Position from = bounceFromBody.get(i);
                     float tileX = MathUtils.lerp(from.x(), current.x(), eased);
                     float tileY = MathUtils.lerp(from.y(), current.y(), eased);
-                    drawRotatedTile(batch, texture, tileX, tileY, rotation);
+                    drawRotatedTile(batch, texture, tileX, tileY, rotation, originX, originY);
                 } else {
-                    drawRotatedTile(batch, texture, current.x(), current.y(), rotation);
+                    drawRotatedTile(batch, texture, current.x(), current.y(), rotation, originX, originY);
                 }
             }
         }
@@ -682,10 +913,17 @@ public class GamePanel {
         return 0f;
     }
 
-    private void drawRotatedTile(SpriteBatch batch, Texture texture, float tileX, float tileY, float rotation) {
+    private void drawRotatedTile(
+            SpriteBatch batch,
+            Texture texture,
+            float tileX,
+            float tileY,
+            float rotation,
+            float originX,
+            float originY) {
         if (texture == null) return;
-        float x = OFFSET_X + tileX * TILE_SIZE;
-        float y = OFFSET_Y + tileY * TILE_SIZE;
+        float x = originX + tileX * TILE_SIZE;
+        float y = originY + tileY * TILE_SIZE;
         float halfSize = TILE_SIZE / 2f;
         batch.draw(
             texture,
@@ -700,10 +938,14 @@ public class GamePanel {
         );
     }
 
-    private void drawElement(Texture texture, Position pos) {
+    private void drawElement(Texture texture, Position pos, float originX, float originY) {
         if (texture != null && pos != null) {
-            batch.draw(texture, OFFSET_X + pos.x() * TILE_SIZE, OFFSET_Y + pos.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            batch.draw(texture, originX + pos.x() * TILE_SIZE, originY + pos.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         }
+    }
+
+    public boolean isExplosionActive() {
+        return explosionEffect.isActive();
     }
 
     public boolean isGameOver() {
@@ -717,6 +959,9 @@ public class GamePanel {
     public void dispose() {
         batch.dispose();
         shapeRenderer.dispose();
+        if (countdownFont != null) {
+            countdownFont.dispose();
+        }
         if (mapRenderer != null) {
             mapRenderer.dispose();
         }
