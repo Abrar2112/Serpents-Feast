@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.serpentsfeast.frontend.audio.AudioManager;
@@ -41,6 +42,7 @@ public class Main extends ApplicationAdapter {
 
     private SpriteBatch batch;
     private BitmapFont font;
+    private ShapeRenderer shape;
     private OrthographicCamera camera;
     private FitViewport viewport;
     private Snake snake;
@@ -68,6 +70,7 @@ public class Main extends ApplicationAdapter {
 
         batch = new SpriteBatch();
         font = new BitmapFont();
+        shape = new ShapeRenderer();
 
         prefs = Gdx.app.getPreferences("serpentsfeast");
         highScore = prefs.getInteger("highScore", 0);
@@ -152,21 +155,67 @@ public class Main extends ApplicationAdapter {
             AudioManager.getInstance().toggleMute();
         }
 
-        Gdx.gl.glClearColor(0.08f, 0.09f, 0.08f, 1f);
+        Gdx.gl.glClearColor(0.13f, 0.32f, 0.23f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+        // kotak menu
+        shape.setProjectionMatrix(camera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(0.23f, 0.15f, 0.09f, 1f);
+        shape.rect(116, 136, 408, 258);
+        shape.setColor(0.91f, 0.83f, 0.63f, 1f);
+        shape.rect(120, 140, 400, 250);
+        shape.setColor(0.76f, 0.23f, 0.16f, 1f);
+        shape.rect(160, 235, 320, 36);
+        shape.end();
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.setColor(0.35f, 0.95f, 0.52f, 1f);
-        font.draw(batch, "SERPENT'S FEAST", 0, 355, VIRTUAL_WIDTH, Align.center, false);
+        font.getData().setScale(2f);
+        font.setColor(0.25f, 0.42f, 0.12f, 1f);
+        font.draw(batch, "SERPENT'S FEAST", 0, 368, VIRTUAL_WIDTH, Align.center, false);
+        font.getData().setScale(1f);
 
-        font.setColor(0.95f, 0.88f, 0.45f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         String playerLabel = currentSession != null ? currentSession.getUsername() : "-";
-        font.draw(batch, "Pemain: " + playerLabel + "   |   High Score: " + highScore, 0, 315, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "Pemain: " + playerLabel + "   |   High Score: " + highScore, 0, 310, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[L] Lihat Leaderboard Database", 0, 210, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[M] Mute Audio   |   [O] Logout / Ganti Akun", 0, 180, VIRTUAL_WIDTH, Align.center, false);
 
         font.setColor(Color.WHITE);
-        font.draw(batch, "Press [ENTER] / [SPACE] to Play", 0, 255, VIRTUAL_WIDTH, Align.center, false);
-        font.draw(batch, "[L] Lihat Leaderboard Database", 0, 222, VIRTUAL_WIDTH, Align.center, false);
-        font.draw(batch, "[M] Mute Audio   |   [O] Logout / Ganti Akun", 0, 188, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "Press [ENTER] / [SPACE] to Play", 0, 258, VIRTUAL_WIDTH, Align.center, false);
+        batch.end();
+    }
+
+    private void renderPause() {
+        // supaya warna transparan bisa jalan
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+
+        shape.setProjectionMatrix(camera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        // gelapin layar game
+        shape.setColor(0f, 0f, 0f, 0.6f);
+        shape.rect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+        // kotak pause
+        shape.setColor(0.23f, 0.15f, 0.09f, 1f);
+        shape.rect(156, 146, 328, 208);
+        shape.setColor(0.91f, 0.83f, 0.63f, 1f);
+        shape.rect(160, 150, 320, 200);
+        shape.end();
+
+        batch.begin();
+        font.getData().setScale(2f);
+        font.setColor(0.76f, 0.23f, 0.16f, 1f);
+        font.draw(batch, "PAUSE", 0, 328, VIRTUAL_WIDTH, Align.center, false);
+        font.getData().setScale(1f);
+
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
+        font.draw(batch, "Score: " + gamePanel.getScore(), 0, 278, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[P] Lanjut Main", 0, 238, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[M] Mute Audio", 0, 210, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "[Esc] Kembali ke Menu", 0, 182, VIRTUAL_WIDTH, Align.center, false);
+        font.setColor(Color.WHITE);
         batch.end();
     }
 
@@ -204,10 +253,13 @@ public class Main extends ApplicationAdapter {
         batch.begin();
         font.setColor(Color.WHITE);
         String playerName = currentSession != null ? currentSession.getUsername() : "-";
-        String status = paused ? "  [PAUSED - P: Resume | Esc: Menu]" : "";
-        font.draw(batch, "Player: " + playerName + "   Score: " + gamePanel.getScore() + "   Best: " + highScore + status, 16, 496);
+        font.draw(batch, "Player: " + playerName + "   Score: " + gamePanel.getScore() + "   Best: " + highScore, 16, 496);
         font.draw(batch, "WASD / Arrows: Move   |   [P] Pause   |   [M] Mute   |   [Esc] Menu", 16, 472);
         batch.end();
+
+        if (paused && !gamePanel.isGameOver()) {
+            renderPause();
+        }
 
         // Tampilkan tampilan Leaderboard dari database saat Game Over
         if (gamePanel.isGameOver()) {
@@ -325,6 +377,7 @@ public class Main extends ApplicationAdapter {
     public void dispose() {
         batch.dispose();
         font.dispose();
+        shape.dispose();
         if (gamePanel != null) {
             gamePanel.dispose();
         }
