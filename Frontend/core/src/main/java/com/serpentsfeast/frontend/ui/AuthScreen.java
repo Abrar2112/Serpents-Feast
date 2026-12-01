@@ -52,7 +52,7 @@ public class AuthScreen {
     private final StringBuilder usernameBuilder = new StringBuilder();
     private final StringBuilder passwordBuilder = new StringBuilder();
     private String statusMessage = "Masuk dengan akun Anda atau klik 'BUAT AKUN' untuk mendaftar.";
-    private Color statusColor = new Color(0.80f, 0.88f, 0.80f, 1f);
+    private Color statusColor = new Color(0.23f, 0.15f, 0.09f, 1f);
     private float cursorTimer = 0f;
 
     private final Vector2 touchPoint = new Vector2();
@@ -76,7 +76,7 @@ public class AuthScreen {
         focusUsername = true;
         registerMode = false;
         statusMessage = "Anda telah logout. Silakan login kembali atau buat akun baru.";
-        statusColor = new Color(0.85f, 0.90f, 0.70f, 1f);
+        statusColor = new Color(0.23f, 0.15f, 0.09f, 1f);
     }
 
     private InputAdapter createInputProcessor() {
@@ -176,7 +176,7 @@ public class AuthScreen {
         } else {
             statusMessage = "Masukkan username dan password akun yang sudah terdaftar.";
         }
-        statusColor = new Color(0.80f, 0.88f, 0.80f, 1f);
+        statusColor = new Color(0.23f, 0.15f, 0.09f, 1f);
     }
 
     private void submitForm() {
@@ -200,7 +200,7 @@ public class AuthScreen {
 
         submitting = true;
         statusMessage = registerMode ? "Mendaftarkan akun ke database..." : "Memverifikasi login ke server...";
-        statusColor = new Color(0.95f, 0.85f, 0.35f, 1f);
+        statusColor = new Color(0.23f, 0.15f, 0.09f, 1f);
 
         BackendFacade.ResultCallback<UserSession> onSuccess = new BackendFacade.ResultCallback<UserSession>() {
             @Override
@@ -208,7 +208,7 @@ public class AuthScreen {
                 submitting = false;
                 passwordBuilder.setLength(0);
                 statusMessage = session.getMessage();
-                statusColor = new Color(0.35f, 0.95f, 0.50f, 1f);
+                statusColor = new Color(0.20f, 0.40f, 0.10f, 1f);
                 listener.onAuthenticated(session);
             }
         };
@@ -317,64 +317,69 @@ public class AuthScreen {
 
     private void showError(String msg) {
         statusMessage = msg;
-        statusColor = new Color(1f, 0.42f, 0.42f, 1f);
+        statusColor = new Color(0.70f, 0.10f, 0.10f, 1f);
     }
 
     public void render(float delta, OrthographicCamera camera, SpriteBatch batch, BitmapFont font) {
         cursorTimer += delta;
         boolean showCursor = ((int) (cursorTimer * 2f)) % 2 == 0;
 
-        Gdx.gl.glClearColor(0.07f, 0.09f, 0.08f, 1f);
+        Gdx.gl.glClearColor(0.13f, 0.32f, 0.23f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
         shapeRenderer.setProjectionMatrix(camera.combined);
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
 
-        // Panel kartu utama
-        shapeRenderer.setColor(0.11f, 0.14f, 0.12f, 1f);
+        // papan belakang
+        shapeRenderer.setColor(0.23f, 0.15f, 0.09f, 1f);
+        shapeRenderer.rect(32, 16, 576, 480);
+        shapeRenderer.setColor(0.91f, 0.83f, 0.63f, 1f);
         shapeRenderer.rect(36, 20, 568, 472);
 
-        // Tab Login & Register
-        shapeRenderer.setColor(!registerMode ? 0.18f : 0.14f, !registerMode ? 0.52f : 0.19f, !registerMode ? 0.30f : 0.16f, 1f);
+        // Tab Login & Register (yang aktif warnanya hijau)
+        if (registerMode) {
+            shapeRenderer.setColor(0.55f, 0.45f, 0.30f, 1f);
+        } else {
+            shapeRenderer.setColor(0.25f, 0.42f, 0.12f, 1f);
+        }
         shapeRenderer.rect(loginTabRect.x, loginTabRect.y, loginTabRect.width, loginTabRect.height);
 
-        shapeRenderer.setColor(registerMode ? 0.18f : 0.14f, registerMode ? 0.52f : 0.19f, registerMode ? 0.30f : 0.16f, 1f);
+        if (registerMode) {
+            shapeRenderer.setColor(0.25f, 0.42f, 0.12f, 1f);
+        } else {
+            shapeRenderer.setColor(0.55f, 0.45f, 0.30f, 1f);
+        }
         shapeRenderer.rect(registerTabRect.x, registerTabRect.y, registerTabRect.width, registerTabRect.height);
 
         // Kotak input Username
-        shapeRenderer.setColor(0.08f, 0.10f, 0.09f, 1f);
+        shapeRenderer.setColor(0.98f, 0.94f, 0.82f, 1f);
         shapeRenderer.rect(usernameRect.x, usernameRect.y, usernameRect.width, usernameRect.height);
 
         // Kotak input Password
         shapeRenderer.rect(passwordRect.x, passwordRect.y, passwordRect.width, passwordRect.height);
 
         // Tombol Show/Hide Password
-        shapeRenderer.setColor(0.20f, 0.26f, 0.22f, 1f);
+        shapeRenderer.setColor(0.81f, 0.69f, 0.46f, 1f);
         shapeRenderer.rect(toggleMaskRect.x, toggleMaskRect.y, toggleMaskRect.width, toggleMaskRect.height);
 
         // Kotak Keterangan Kriteria Password
-        shapeRenderer.setColor(0.09f, 0.12f, 0.10f, 1f);
+        shapeRenderer.setColor(0.85f, 0.75f, 0.53f, 1f);
         shapeRenderer.rect(60, 146, 520, 124);
 
         // Tombol Submit
         if (submitting) {
-            shapeRenderer.setColor(0.35f, 0.42f, 0.36f, 1f);
+            shapeRenderer.setColor(0.43f, 0.33f, 0.21f, 1f);
         } else {
-            shapeRenderer.setColor(0.16f, 0.58f, 0.32f, 1f);
+            shapeRenderer.setColor(0.76f, 0.23f, 0.16f, 1f);
         }
         shapeRenderer.rect(submitRect.x, submitRect.y, submitRect.width, submitRect.height);
         shapeRenderer.end();
 
-        // Border highlight kotak input aktif
+        // Border kotak input, merah kalau lagi dipilih
         shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
-        shapeRenderer.setColor(0.28f, 0.42f, 0.32f, 1f);
-        shapeRenderer.rect(36, 20, 568, 472);
-        shapeRenderer.rect(60, 146, 520, 124);
-
-        shapeRenderer.setColor(focusUsername ? 0.35f : 0.28f, focusUsername ? 0.95f : 0.38f, focusUsername ? 0.50f : 0.30f, 1f);
+        shapeRenderer.setColor(focusUsername ? Color.RED : Color.BROWN);
         shapeRenderer.rect(usernameRect.x, usernameRect.y, usernameRect.width, usernameRect.height);
-
-        shapeRenderer.setColor(!focusUsername ? 0.35f : 0.28f, !focusUsername ? 0.95f : 0.38f, !focusUsername ? 0.50f : 0.30f, 1f);
+        shapeRenderer.setColor(!focusUsername ? Color.RED : Color.BROWN);
         shapeRenderer.rect(passwordRect.x, passwordRect.y, passwordRect.width, passwordRect.height);
         shapeRenderer.end();
 
@@ -382,11 +387,14 @@ public class AuthScreen {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
 
-        font.setColor(0.35f, 0.95f, 0.52f, 1f);
-        font.draw(batch, "SERPENT'S FEAST  -  ACCESS LOGIN", 60, 480, 520, Align.center, false);
+        // judul dibesarin
+        font.getData().setScale(0.5f);
+        font.setColor(0.25f, 0.42f, 0.12f, 1f);
+        font.draw(batch, "SERPENT'S FEAST", 60, 478, 520, Align.center, false);
+        font.getData().setScale(0.25f);
 
-        font.setColor(0.75f, 0.82f, 0.77f, 1f);
-        font.draw(batch, "Gunakan mouse atau [TAB] pindah kolom, [F2] ganti mode, [ENTER] kirim", 60, 460, 520, Align.center, false);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
+        font.draw(batch, "Gunakan mouse atau [TAB] pindah kolom, [F2] ganti mode, [ENTER] kirim", 60, 40, 520, Align.center, false);
 
         // Label Tab
         font.setColor(Color.WHITE);
@@ -394,23 +402,23 @@ public class AuthScreen {
         font.draw(batch, "BUAT AKUN BARU", registerTabRect.x, registerTabRect.y + 23, registerTabRect.width, Align.center, false);
 
         // Label & isi Username
-        font.setColor(0.85f, 0.92f, 0.86f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "Username Pemain (3-24 karakter):", usernameRect.x, usernameRect.y + 52);
         String userDisplay = usernameBuilder.toString() + ((focusUsername && showCursor && !submitting) ? "|" : "");
-        font.setColor(Color.WHITE);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, userDisplay, usernameRect.x + 10, usernameRect.y + 23);
 
         // Label & isi Password
-        font.setColor(0.85f, 0.92f, 0.86f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "Password:", passwordRect.x, passwordRect.y + 52);
         String rawPass = passwordBuilder.toString();
         String passText = showPassword ? rawPass : maskPassword(rawPass);
         String passDisplay = passText + ((!focusUsername && showCursor && !submitting) ? "|" : "");
-        font.setColor(Color.WHITE);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, passDisplay, passwordRect.x + 10, passwordRect.y + 23);
 
         // Tombol Show/Hide
-        font.setColor(0.90f, 0.96f, 0.91f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, showPassword ? "Sembunyi" : "Lihat", toggleMaskRect.x, toggleMaskRect.y + 23, toggleMaskRect.width, Align.center, false);
 
         // Keterangan Kriteria Password
@@ -420,14 +428,14 @@ public class AuthScreen {
         boolean okMix = hasAllCharacterTypes(passNow);
         boolean okPersonal = !passNow.isEmpty() && !containsPersonalInfo(userNow, passNow);
 
-        font.setColor(0.95f, 0.84f, 0.35f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "Keterangan Kriteria Account & Password:", 72, 260);
 
         drawRuleLine(batch, font, 72, 236, okLen, "Minimal sepanjang 8 karakter", registerMode);
         drawRuleLine(batch, font, 72, 214, okMix, "Gabungkan huruf besar, huruf kecil, angka, & simbol (!@#..)", registerMode);
         drawRuleLine(batch, font, 72, 192, okPersonal, "Tidak memuat informasi pribadi (username / tanggal lahir)", registerMode);
 
-        font.setColor(0.76f, 0.88f, 0.95f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "[*] Berbeda untuk setiap akun (dicek otomatis di database)", 72, 170);
 
         // Tombol Submit
@@ -447,10 +455,10 @@ public class AuthScreen {
 
     private void drawRuleLine(SpriteBatch batch, BitmapFont font, float x, float y, boolean met, String text, boolean liveCheck) {
         if (liveCheck && met) {
-            font.setColor(0.35f, 0.95f, 0.50f, 1f);
+            font.setColor(0.20f, 0.40f, 0.10f, 1f);
             font.draw(batch, "[OK] " + text, x, y);
         } else {
-            font.setColor(0.75f, 0.80f, 0.77f, 1f);
+            font.setColor(0.23f, 0.15f, 0.09f, 1f);
             font.draw(batch, "[ - ] " + text, x, y);
         }
     }
