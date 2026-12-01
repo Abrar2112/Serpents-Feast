@@ -66,12 +66,14 @@ public class LeaderboardOverlay {
         shapeRenderer.setColor(0f, 0f, 0f, 0.72f);
         shapeRenderer.rect(0, 0, 640, 512);
 
-        // Panel utama leaderboard
-        shapeRenderer.setColor(0.09f, 0.12f, 0.10f, 0.96f);
+        // Panel utama leaderboard (bingkai cokelat, isi warna pasir)
+        shapeRenderer.setColor(0.23f, 0.15f, 0.09f, 1f);
+        shapeRenderer.rect(66, 34, 508, 432);
+        shapeRenderer.setColor(0.91f, 0.83f, 0.63f, 1f);
         shapeRenderer.rect(70, 38, 500, 424);
 
         // Header tabel
-        shapeRenderer.setColor(0.15f, 0.30f, 0.20f, 1f);
+        shapeRenderer.setColor(0.25f, 0.42f, 0.12f, 1f);
         shapeRenderer.rect(90, 344, 460, 26);
 
         // Highlight baris milik pemain aktif
@@ -83,18 +85,13 @@ public class LeaderboardOverlay {
                     && entry.getPlayerName() != null
                     && currentUsername.equalsIgnoreCase(entry.getPlayerName());
             if (isCurrentUser) {
-                shapeRenderer.setColor(0.16f, 0.36f, 0.22f, 0.85f);
+                shapeRenderer.setColor(0.72f, 0.80f, 0.46f, 1f);
                 shapeRenderer.rect(90, rowY - 17, 460, 22);
             } else if (i % 2 == 1) {
-                shapeRenderer.setColor(0.12f, 0.16f, 0.13f, 0.75f);
+                shapeRenderer.setColor(0.85f, 0.75f, 0.53f, 1f);
                 shapeRenderer.rect(90, rowY - 17, 460, 22);
             }
         }
-        shapeRenderer.end();
-
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
-        shapeRenderer.setColor(0.32f, 0.75f, 0.45f, 1f);
-        shapeRenderer.rect(70, 38, 500, 424);
         shapeRenderer.end();
 
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -103,24 +100,28 @@ public class LeaderboardOverlay {
         batch.begin();
 
         if (isGameOverMode) {
-            font.setColor(1f, 0.38f, 0.38f, 1f);
-            font.draw(batch, "GAME OVER  -  LEADERBOARD", 70, 448, 500, Align.center, false);
+            font.getData().setScale(0.5f);
+            font.setColor(0.76f, 0.23f, 0.16f, 1f);
+            font.draw(batch, "GAME OVER", 70, 452, 500, Align.center, false);
+            font.getData().setScale(0.25f);
 
-            font.setColor(0.95f, 0.90f, 0.45f, 1f);
+            font.setColor(0.23f, 0.15f, 0.09f, 1f);
             String summary = "Pemain: " + (currentUsername != null ? currentUsername : "-")
                     + "   |   Skor: " + lastScore
                     + "   |   Best: " + personalBest;
-            font.draw(batch, summary, 70, 422, 500, Align.center, false);
+            font.draw(batch, summary, 70, 418, 500, Align.center, false);
         } else {
-            font.setColor(0.35f, 0.95f, 0.52f, 1f);
-            font.draw(batch, "LEADERBOARD  -  TOP 10 SKOR", 70, 446, 500, Align.center, false);
+            font.getData().setScale(0.5f);
+            font.setColor(0.25f, 0.42f, 0.12f, 1f);
+            font.draw(batch, "TOP 10 SKOR", 70, 452, 500, Align.center, false);
+            font.getData().setScale(0.25f);
 
-            font.setColor(0.82f, 0.90f, 0.84f, 1f);
-            font.draw(batch, "Pemain Aktif: " + (currentUsername != null ? currentUsername : "-"), 70, 420, 500, Align.center, false);
+            font.setColor(0.23f, 0.15f, 0.09f, 1f);
+            font.draw(batch, "Pemain Aktif: " + (currentUsername != null ? currentUsername : "-"), 70, 418, 500, Align.center, false);
         }
 
         // Status database
-        font.setColor(loading ? new Color(0.95f, 0.85f, 0.35f, 1f) : new Color(0.70f, 0.90f, 0.78f, 1f));
+        font.setColor(loading ? new Color(0.60f, 0.35f, 0.05f, 1f) : new Color(0.25f, 0.42f, 0.12f, 1f));
         font.draw(batch, statusText, 90, 396, 460, Align.center, false);
 
         // Kolom header
@@ -131,7 +132,7 @@ public class LeaderboardOverlay {
 
         // Isi tabel leaderboard
         if (entries.isEmpty()) {
-            font.setColor(0.75f, 0.80f, 0.77f, 1f);
+            font.setColor(0.23f, 0.15f, 0.09f, 1f);
             String emptyMsg = loading ? "Mengambil data dari database..." : "Belum ada data skor di leaderboard.";
             font.draw(batch, emptyMsg, 90, 260, 460, Align.center, false);
         } else {
@@ -139,10 +140,10 @@ public class LeaderboardOverlay {
                 ScoreEntry entry = entries.get(i);
                 float rowY = 318 - i * 24;
 
-                if (i == 0) font.setColor(1f, 0.84f, 0.25f, 1f);
-                else if (i == 1) font.setColor(0.84f, 0.88f, 0.92f, 1f);
-                else if (i == 2) font.setColor(0.90f, 0.62f, 0.35f, 1f);
-                else font.setColor(0.92f, 0.96f, 0.93f, 1f);
+                if (i == 0) font.setColor(0.60f, 0.40f, 0.00f, 1f);
+                else if (i == 1) font.setColor(0.30f, 0.35f, 0.40f, 1f);
+                else if (i == 2) font.setColor(0.55f, 0.25f, 0.08f, 1f);
+                else font.setColor(0.23f, 0.15f, 0.09f, 1f);
 
                 font.draw(batch, "#" + (i + 1), 104, rowY);
                 font.draw(batch, entry.getPlayerName(), 170, rowY);
@@ -151,7 +152,7 @@ public class LeaderboardOverlay {
         }
 
         // Petunjuk tombol bawah
-        font.setColor(0.82f, 0.92f, 0.85f, 1f);
+        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         String controls = isGameOverMode
                 ? "[R] Main Lagi   |   [L] Refresh   |   [Esc] Menu   |   [O] Logout"
                 : "[Esc] Kembali ke Menu   |   [L] Refresh Leaderboard";
