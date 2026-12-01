@@ -209,7 +209,8 @@ public class Main extends ApplicationAdapter {
         font.draw(batch, "WASD / Arrows: Move   |   [P] Pause   |   [M] Mute   |   [Esc] Menu", 16, 472);
         batch.end();
 
-        // Tampilkan tampilan Leaderboard dari database saat Game Over (tunggu efek ledakan selesai terlebih dahulu)
+
+// Tampilkan tampilan Leaderboard dari database saat Game Over (tunggu efek ledakan selesai terlebih dahulu)
         if (gamePanel.isGameOver() && !gamePanel.isExplosionActive()) {
             leaderboardOverlay.render(camera, batch, font, true, playerName, gamePanel.getScore(), highScore);
         }
