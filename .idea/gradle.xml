@@ -9,6 +9,7 @@
           <set>
             <option value="$PROJECT_DIR$/Frontend" />
             <option value="$PROJECT_DIR$/Frontend/core" />
+            <option value="$PROJECT_DIR$/Frontend/html" />
             <option value="$PROJECT_DIR$/Frontend/lwjgl3" />
           </set>
         </option>
