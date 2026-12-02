@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "scores")
+@Table(name = "sf_scores")
 public class Score {
 
     @Id
