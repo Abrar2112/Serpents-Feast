@@ -417,9 +417,30 @@ public class Main extends ApplicationAdapter {
             renderPause(mx, my);
         }
 
-        // Tampilkan tampilan Leaderboard dari database saat Game Over
-        if (gamePanel.isGameOver() !gamePanel.isExplosionActive()) {
-            leaderboardOverlay.render(camera, batch, font, true, playerName, gamePanel.getScore(), highScore);
+        // Tampilkan Leaderboard dari database saat Game Over (setelah animasi ledakan selesai) + tangani klik tombolnya
+        if (gamePanel.isGameOver() && !gamePanel.isExplosionActive()) {
+            setHandCursor(leaderboardOverlay.isHoveringButton(mx, my, true));
+            if (Gdx.input.justTouched()) {
+                LeaderboardOverlay.Action action = leaderboardOverlay.handleClick(mx, my, true);
+                switch (action) {
+                    case PLAY_AGAIN:
+                        initGame();
+                        setHandCursor(false);
+                        return;
+                    case REFRESH:
+                        refreshLeaderboard("Leaderboard diperbarui dari database");
+                        break;
+                    case MENU:
+                        currentScreen = AppScreen.MENU;
+                        return;
+                    case EXIT:
+                        exitGame();
+                        return;
+                    default:
+                        break;
+                }
+            }
+            leaderboardOverlay.render(camera, batch, font, true, playerName, gamePanel.getScore(), highScore, mx, my);
         }
     }
 
