@@ -1,10 +1,12 @@
 package com.serpentsfeast.frontend.ui;
 
+import com.badlogic.gdx.Application;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.InputProcessor;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Cursor;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
@@ -19,8 +21,8 @@ import com.serpentsfeast.frontend.network.UserSession;
 
 /**
  * Layar Autentikasi (Login & Buat Akun) untuk Serpent's Feast.
- * Menampilkan keterangan lengkap kriteria password secara real-time dan
- * terhubung langsung ke Backend Spring Boot (kompatibel Desktop & HTML/GWT).
+ * Seluruh navigasi tombol menggunakan klik kursor, menampilkan keterangan
+ * kriteria password secara real-time, dan terhubung ke Backend Spring Boot.
  */
 public class AuthScreen {
 
@@ -36,26 +38,29 @@ public class AuthScreen {
     private final AuthSuccessListener listener;
     private final ShapeRenderer shapeRenderer;
 
-    // Area interaktif (koordinat dunia virtual 640 x 512)
+    // Area tombol & input (koordinat dunia virtual 640 x 512)
     private final Rectangle loginTabRect = new Rectangle(60, 412, 255, 34);
     private final Rectangle registerTabRect = new Rectangle(325, 412, 255, 34);
     private final Rectangle usernameRect = new Rectangle(60, 346, 520, 34);
     private final Rectangle passwordRect = new Rectangle(60, 282, 410, 34);
     private final Rectangle toggleMaskRect = new Rectangle(478, 282, 102, 34);
-    private final Rectangle submitRect = new Rectangle(60, 96, 520, 38);
+    private final Rectangle submitRect = new Rectangle(60, 96, 396, 38);
+    private final Rectangle exitRect = new Rectangle(466, 96, 114, 38);
 
     private boolean registerMode = false;
     private boolean focusUsername = true;
     private boolean showPassword = false;
     private boolean submitting = false;
+    private boolean lastHandCursor = false;
 
     private final StringBuilder usernameBuilder = new StringBuilder();
     private final StringBuilder passwordBuilder = new StringBuilder();
-    private String statusMessage = "Masuk dengan akun Anda atau klik 'BUAT AKUN' untuk mendaftar.";
+    private String statusMessage = "Klik kolom untuk mengetik, lalu pilih Login atau Buat Akun Baru.";
     private Color statusColor = new Color(0.23f, 0.15f, 0.09f, 1f);
     private float cursorTimer = 0f;
 
     private final Vector2 touchPoint = new Vector2();
+    private final Vector2 hoverPoint = new Vector2();
     private final InputAdapter inputProcessor;
 
     public AuthScreen(BackendFacade backend, Viewport viewport, AuthSuccessListener listener) {
@@ -112,23 +117,15 @@ public class AuthScreen {
                     submitForm();
                     return true;
                 }
+                if (exitRect.contains(x, y)) {
+                    handleExit();
+                    return true;
+                }
                 return false;
             }
 
             @Override
             public boolean keyDown(int keycode) {
-                if (keycode == Input.Keys.TAB) {
-                    focusUsername = !focusUsername;
-                    return true;
-                }
-                if (keycode == Input.Keys.F2) {
-                    setRegisterMode(!registerMode);
-                    return true;
-                }
-                if (keycode == Input.Keys.ENTER) {
-                    submitForm();
-                    return true;
-                }
                 if (keycode == Input.Keys.BACKSPACE) {
                     deleteLastChar();
                     return true;
@@ -158,6 +155,17 @@ public class AuthScreen {
                 return false;
             }
         };
+    }
+
+    private void handleExit() {
+        if (Gdx.app != null && Gdx.app.getType() != Application.ApplicationType.WebGL) {
+            Gdx.app.exit();
+        } else {
+            usernameBuilder.setLength(0);
+            passwordBuilder.setLength(0);
+            statusMessage = "Tutup tab browser untuk keluar dari game versi web.";
+            statusColor = new Color(0.23f, 0.15f, 0.09f, 1f);
+        }
     }
 
     private void deleteLastChar() {
@@ -209,6 +217,7 @@ public class AuthScreen {
                 passwordBuilder.setLength(0);
                 statusMessage = session.getMessage();
                 statusColor = new Color(0.20f, 0.40f, 0.10f, 1f);
+                setHandCursor(false);
                 listener.onAuthenticated(session);
             }
         };
@@ -281,7 +290,6 @@ public class AuthScreen {
                 token.setLength(0);
             }
         }
-        // Cek 8 digit berurutan yang menyerupai tahun 19xx/20xx (tanggal lahir)
         int digitsRun = 0;
         for (int i = 0; i < password.length(); i++) {
             char c = password.charAt(i);
@@ -301,14 +309,12 @@ public class AuthScreen {
     }
 
     private boolean isBirthDate8Digit(String seq) {
-        // Cek format YYYYMMDD (tahun 1900-2099, bulan 01-12, hari 01-31)
         int y1 = Integer.parseInt(seq.substring(0, 4));
         int m1 = Integer.parseInt(seq.substring(4, 6));
         int d1 = Integer.parseInt(seq.substring(6, 8));
         if (y1 >= 1900 && y1 <= 2099 && m1 >= 1 && m1 <= 12 && d1 >= 1 && d1 <= 31) {
             return true;
         }
-        // Cek format DDMMYYYY
         int d2 = Integer.parseInt(seq.substring(0, 2));
         int m2 = Integer.parseInt(seq.substring(2, 4));
         int y2 = Integer.parseInt(seq.substring(4, 8));
@@ -320,9 +326,31 @@ public class AuthScreen {
         statusColor = new Color(0.70f, 0.10f, 0.10f, 1f);
     }
 
+    private void setHandCursor(boolean hand) {
+        if (hand == lastHandCursor) return;
+        lastHandCursor = hand;
+        try {
+            Gdx.graphics.setSystemCursor(hand ? Cursor.SystemCursor.Hand : Cursor.SystemCursor.Arrow);
+        } catch (Exception ignored) {}
+    }
+
     public void render(float delta, OrthographicCamera camera, SpriteBatch batch, BitmapFont font) {
         cursorTimer += delta;
         boolean showCursor = ((int) (cursorTimer * 2f)) % 2 == 0;
+
+        hoverPoint.set(Gdx.input.getX(), Gdx.input.getY());
+        viewport.unproject(hoverPoint);
+        float hx = hoverPoint.x;
+        float hy = hoverPoint.y;
+
+        boolean hoverLogin = loginTabRect.contains(hx, hy);
+        boolean hoverRegister = registerTabRect.contains(hx, hy);
+        boolean hoverToggle = toggleMaskRect.contains(hx, hy);
+        boolean hoverSubmit = submitRect.contains(hx, hy);
+        boolean hoverExit = exitRect.contains(hx, hy);
+        boolean hoverAny = hoverLogin || hoverRegister || hoverToggle || hoverSubmit || hoverExit
+                || usernameRect.contains(hx, hy) || passwordRect.contains(hx, hy);
+        setHandCursor(hoverAny);
 
         Gdx.gl.glClearColor(0.13f, 0.32f, 0.23f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
@@ -330,52 +358,38 @@ public class AuthScreen {
         shapeRenderer.setProjectionMatrix(camera.combined);
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
 
-        // papan belakang
+        // Papan belakang
         shapeRenderer.setColor(0.23f, 0.15f, 0.09f, 1f);
         shapeRenderer.rect(32, 16, 576, 480);
         shapeRenderer.setColor(0.91f, 0.83f, 0.63f, 1f);
         shapeRenderer.rect(36, 20, 568, 472);
 
-        // Tab Login & Register (yang aktif warnanya hijau)
-        if (registerMode) {
-            shapeRenderer.setColor(0.55f, 0.45f, 0.30f, 1f);
-        } else {
-            shapeRenderer.setColor(0.25f, 0.42f, 0.12f, 1f);
-        }
-        shapeRenderer.rect(loginTabRect.x, loginTabRect.y, loginTabRect.width, loginTabRect.height);
+        // Tab Login & Register
+        drawButtonBox(loginTabRect, !registerMode ? 0.25f : 0.55f, !registerMode ? 0.42f : 0.45f, !registerMode ? 0.12f : 0.30f, hoverLogin);
+        drawButtonBox(registerTabRect, registerMode ? 0.25f : 0.55f, registerMode ? 0.42f : 0.45f, registerMode ? 0.12f : 0.30f, hoverRegister);
 
-        if (registerMode) {
-            shapeRenderer.setColor(0.25f, 0.42f, 0.12f, 1f);
-        } else {
-            shapeRenderer.setColor(0.55f, 0.45f, 0.30f, 1f);
-        }
-        shapeRenderer.rect(registerTabRect.x, registerTabRect.y, registerTabRect.width, registerTabRect.height);
-
-        // Kotak input Username
+        // Kotak input Username & Password
         shapeRenderer.setColor(0.98f, 0.94f, 0.82f, 1f);
         shapeRenderer.rect(usernameRect.x, usernameRect.y, usernameRect.width, usernameRect.height);
-
-        // Kotak input Password
         shapeRenderer.rect(passwordRect.x, passwordRect.y, passwordRect.width, passwordRect.height);
 
-        // Tombol Show/Hide Password
-        shapeRenderer.setColor(0.81f, 0.69f, 0.46f, 1f);
-        shapeRenderer.rect(toggleMaskRect.x, toggleMaskRect.y, toggleMaskRect.width, toggleMaskRect.height);
+        // Tombol Lihat/Sembunyi Password
+        drawButtonBox(toggleMaskRect, 0.78f, 0.66f, 0.43f, hoverToggle);
 
         // Kotak Keterangan Kriteria Password
         shapeRenderer.setColor(0.85f, 0.75f, 0.53f, 1f);
         shapeRenderer.rect(60, 146, 520, 124);
 
-        // Tombol Submit
+        // Tombol Submit & Tombol Exit
         if (submitting) {
-            shapeRenderer.setColor(0.43f, 0.33f, 0.21f, 1f);
+            drawButtonBox(submitRect, 0.43f, 0.33f, 0.21f, false);
         } else {
-            shapeRenderer.setColor(0.76f, 0.23f, 0.16f, 1f);
+            drawButtonBox(submitRect, 0.25f, 0.46f, 0.15f, hoverSubmit);
         }
-        shapeRenderer.rect(submitRect.x, submitRect.y, submitRect.width, submitRect.height);
+        drawButtonBox(exitRect, 0.72f, 0.22f, 0.16f, hoverExit);
         shapeRenderer.end();
 
-        // Border kotak input, merah kalau lagi dipilih
+        // Border kotak input aktif
         shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
         shapeRenderer.setColor(focusUsername ? Color.RED : Color.BROWN);
         shapeRenderer.rect(usernameRect.x, usernameRect.y, usernameRect.width, usernameRect.height);
@@ -387,14 +401,10 @@ public class AuthScreen {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
 
-        // judul dibesarin
         font.getData().setScale(0.5f);
         font.setColor(0.25f, 0.42f, 0.12f, 1f);
-        font.draw(batch, "SERPENT'S FEAST", 60, 478, 520, Align.center, false);
+        font.draw(batch, "SERPENT'S FEAST", 60, 480, 520, Align.center, false);
         font.getData().setScale(0.25f);
-
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
-        font.draw(batch, "Gunakan mouse atau [TAB] pindah kolom, [F2] ganti mode, [ENTER] kirim", 60, 40, 520, Align.center, false);
 
         // Label Tab
         font.setColor(Color.WHITE);
@@ -405,20 +415,16 @@ public class AuthScreen {
         font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "Username Pemain (3-24 karakter):", usernameRect.x, usernameRect.y + 52);
         String userDisplay = usernameBuilder.toString() + ((focusUsername && showCursor && !submitting) ? "|" : "");
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, userDisplay, usernameRect.x + 10, usernameRect.y + 23);
 
         // Label & isi Password
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "Password:", passwordRect.x, passwordRect.y + 52);
         String rawPass = passwordBuilder.toString();
         String passText = showPassword ? rawPass : maskPassword(rawPass);
         String passDisplay = passText + ((!focusUsername && showCursor && !submitting) ? "|" : "");
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, passDisplay, passwordRect.x + 10, passwordRect.y + 23);
 
-        // Tombol Show/Hide
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
+        // Tombol Lihat/Sembunyi
         font.draw(batch, showPassword ? "Sembunyi" : "Lihat", toggleMaskRect.x, toggleMaskRect.y + 23, toggleMaskRect.width, Align.center, false);
 
         // Keterangan Kriteria Password
@@ -438,19 +444,30 @@ public class AuthScreen {
         font.setColor(0.23f, 0.15f, 0.09f, 1f);
         font.draw(batch, "[*] Berbeda untuk setiap akun (dicek otomatis di database)", 72, 170);
 
-        // Tombol Submit
+        // Label Tombol Submit & Exit
         font.setColor(Color.WHITE);
         String submitLabel = submitting
                 ? "MEMPROSES..."
-                : (registerMode ? "DAFTAR & MASUK KE GAME (ENTER)" : "MASUK KE GAME (ENTER)");
+                : (registerMode ? "DAFTAR & MASUK" : "MASUK KE GAME");
         font.draw(batch, submitLabel, submitRect.x, submitRect.y + 25, submitRect.width, Align.center, false);
+        font.draw(batch, "EXIT", exitRect.x, exitRect.y + 25, exitRect.width, Align.center, false);
 
-        // Status / Pesan Error (word-wrapped)
+        // Status / Pesan Error
         font.setColor(statusColor);
-        font.draw(batch, statusMessage, 60, 78, 520, Align.center, true);
+        font.draw(batch, statusMessage, 60, 74, 520, Align.center, true);
 
         font.setColor(Color.WHITE);
         batch.end();
+    }
+
+    private void drawButtonBox(Rectangle rect, float r, float g, float b, boolean hovered) {
+        // Bingkai cokelat gelap
+        shapeRenderer.setColor(0.23f, 0.15f, 0.09f, 1f);
+        shapeRenderer.rect(rect.x - 2, rect.y - 2, rect.width + 4, rect.height + 4);
+        // Isi tombol lebih cerah saat di-hover kursor
+        float boost = hovered ? 0.10f : 0f;
+        shapeRenderer.setColor(Math.min(1f, r + boost), Math.min(1f, g + boost), Math.min(1f, b + boost), 1f);
+        shapeRenderer.rect(rect.x, rect.y, rect.width, rect.height);
     }
 
     private void drawRuleLine(SpriteBatch batch, BitmapFont font, float x, float y, boolean met, String text, boolean liveCheck) {
