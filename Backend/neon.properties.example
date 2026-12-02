@@ -1,0 +1,5 @@
+# Salin file ini menjadi "neon.properties" di folder Backend/ (jangan di-commit ke GitHub).
+# Ambil Connection String dari https://console.neon.tech -> Connect -> pilih "Java" / "JDBC":
+spring.datasource.url=jdbc:postgresql://<host-neon-anda>.aws.neon.tech/neondb?sslmode=require&channelBinding=require
+spring.datasource.username=neondb_owner
+spring.datasource.password=<password-neon-anda>
