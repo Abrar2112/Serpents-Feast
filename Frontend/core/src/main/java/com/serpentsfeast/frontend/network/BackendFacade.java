@@ -19,8 +19,10 @@ import java.util.List;
  * Menggunakan JsonReader agar 100% aman di GWT tanpa perlu konfigurasi refleksi.
  */
 public class BackendFacade {
+    // Ganti ke URL Render HTTPS setelah deploy (contoh: "https://serpents-feast-backend.onrender.com/api")
     public static final String BASE_URL = "http://localhost:8081/api";
-    private static final int TIMEOUT_MS = 5000;
+    // Timeout 45 detik untuk mengantisipasi cold start server gratis (Render + Neon)
+    private static final int TIMEOUT_MS = 45000;
 
     private final JsonReader jsonReader = new JsonReader();
 
@@ -34,6 +36,30 @@ public class BackendFacade {
 
     private interface RawResponseHandler {
         void handle(int status, String body);
+    }
+
+    /**
+     * Mengirim ping ringan ke /api/health agar server cloud bangun (cold start)
+     * sebelum pemain selesai mengetik username dan password.
+     */
+    public void warmUp() {
+        if (Gdx.net == null) {
+            return;
+        }
+        Gdx.net.sendHttpRequest(get("/health"), new HttpResponseListener() {
+            @Override
+            public void handleHttpResponse(HttpResponse response) {
+                // Server sudah aktif dan siap menerima permintaan
+            }
+
+            @Override
+            public void failed(Throwable t) {
+                // Error koneksi akan dilaporkan saat pengguna mencoba login/register
+            }
+
+            @Override
+            public void cancelled() {}
+        });
     }
 
     public void register(
@@ -207,7 +233,7 @@ public class BackendFacade {
                 onRenderThread(new Runnable() {
                     @Override
                     public void run() {
-                        onError.onError("Server Backend belum aktif (pastikan Backend berjalan di port 8081).");
+                        onError.onError("Tidak dapat terhubung ke Server Backend (sedang bangun atau belum aktif).");
                     }
                 });
             }

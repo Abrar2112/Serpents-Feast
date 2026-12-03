@@ -108,6 +108,7 @@ public class Main extends ApplicationAdapter {
         highScore = prefs.getInteger("highScore", 0);
 
         backend = new BackendFacade();
+        backend.warmUp();
         leaderboardOverlay = new LeaderboardOverlay();
         authScreen = new AuthScreen(backend, viewport, new AuthScreen.AuthSuccessListener() {
             @Override
