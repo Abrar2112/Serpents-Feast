@@ -39,27 +39,43 @@ public class BackendFacade {
     }
 
     /**
+     * Memeriksa apakah Server Backend sudah bangun & merespons /api/health (HTTP 200).
+     * Dipakai oleh LoadingScreen untuk memberi waktu cold start server cloud (Render + Neon).
+     */
+    public void checkHealth(final Runnable onReady, final ErrorCallback onError) {
+        if (Gdx.net == null) {
+            if (onError != null) {
+                onError.onError("Jaringan tidak tersedia.");
+            }
+            return;
+        }
+        send(get("/health"), new RawResponseHandler() {
+            @Override
+            public void handle(int status, String body) {
+                if (status == HttpStatus.SC_OK) {
+                    if (onReady != null) {
+                        onReady.run();
+                    }
+                } else if (onError != null) {
+                    onError.onError("Server sedang memulai (HTTP " + status + ")...");
+                }
+            }
+        }, new ErrorCallback() {
+            @Override
+            public void onError(String errorMessage) {
+                if (onError != null) {
+                    onError.onError(errorMessage);
+                }
+            }
+        });
+    }
+
+    /**
      * Mengirim ping ringan ke /api/health agar server cloud bangun (cold start)
      * sebelum pemain selesai mengetik username dan password.
      */
     public void warmUp() {
-        if (Gdx.net == null) {
-            return;
-        }
-        Gdx.net.sendHttpRequest(get("/health"), new HttpResponseListener() {
-            @Override
-            public void handleHttpResponse(HttpResponse response) {
-                // Server sudah aktif dan siap menerima permintaan
-            }
-
-            @Override
-            public void failed(Throwable t) {
-                // Error koneksi akan dilaporkan saat pengguna mencoba login/register
-            }
-
-            @Override
-            public void cancelled() {}
-        });
+        checkHealth(null, null);
     }
 
     public void register(
