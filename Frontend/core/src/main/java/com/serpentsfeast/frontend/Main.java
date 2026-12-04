@@ -29,6 +29,7 @@ import com.serpentsfeast.frontend.systems.AssetManager;
 import com.serpentsfeast.frontend.ui.AuthScreen;
 import com.serpentsfeast.frontend.ui.GamePanel;
 import com.serpentsfeast.frontend.ui.LeaderboardOverlay;
+import com.serpentsfeast.frontend.ui.LoadingScreen;
 
 import java.util.List;
 
@@ -40,6 +41,7 @@ public class Main extends ApplicationAdapter {
     private static final int LEADERBOARD_LIMIT = 10;
 
     private enum AppScreen {
+        LOADING,
         AUTH,
         MENU,
         LEADERBOARD,
@@ -55,10 +57,11 @@ public class Main extends ApplicationAdapter {
     private GamePanel gamePanel;
 
     private BackendFacade backend;
+    private LoadingScreen loadingScreen;
     private AuthScreen authScreen;
     private LeaderboardOverlay leaderboardOverlay;
     private UserSession currentSession;
-    private AppScreen currentScreen = AppScreen.AUTH;
+    private AppScreen currentScreen = AppScreen.LOADING;
 
     // --- Pause, High Score & Cursor ---
     private boolean paused = false;
@@ -108,7 +111,6 @@ public class Main extends ApplicationAdapter {
         highScore = prefs.getInteger("highScore", 0);
 
         backend = new BackendFacade();
-        backend.warmUp();
         leaderboardOverlay = new LeaderboardOverlay();
         authScreen = new AuthScreen(backend, viewport, new AuthScreen.AuthSuccessListener() {
             @Override
@@ -119,15 +121,23 @@ public class Main extends ApplicationAdapter {
                 AudioManager.getInstance().playBGM();
             }
         });
+        loadingScreen = new LoadingScreen(backend, viewport, new Runnable() {
+            @Override
+            public void run() {
+                currentScreen = AppScreen.AUTH;
+                Gdx.input.setInputProcessor(authScreen.getInputProcessor());
+            }
+        });
 
         // Inisialisasi Aset Gambar & Audio
         AssetManager.getInstance();
         AudioManager.getInstance().init();
         initGame();
 
-        // Mulai di layar Login / Buat Akun
-        currentScreen = AppScreen.AUTH;
-        Gdx.input.setInputProcessor(authScreen.getInputProcessor());
+        // Mulai di layar Intro/Loading animasi sambil membangunkan server cloud
+        currentScreen = AppScreen.LOADING;
+        Gdx.input.setInputProcessor(null);
+        loadingScreen.start();
     }
 
     @Override
@@ -166,6 +176,9 @@ public class Main extends ApplicationAdapter {
         float delta = Gdx.graphics.getDeltaTime();
 
         switch (currentScreen) {
+            case LOADING:
+                loadingScreen.render(delta, camera, batch, font);
+                return;
             case AUTH:
                 authScreen.render(delta, camera, batch, font);
                 return;
@@ -541,6 +554,9 @@ public class Main extends ApplicationAdapter {
         shape.dispose();
         if (gamePanel != null) {
             gamePanel.dispose();
+        }
+        if (loadingScreen != null) {
+            loadingScreen.dispose();
         }
         if (authScreen != null) {
             authScreen.dispose();

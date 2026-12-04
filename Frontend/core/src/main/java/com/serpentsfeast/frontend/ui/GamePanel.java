@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.maps.MapLayer;
 import com.badlogic.gdx.maps.tiled.TiledMap;
@@ -88,9 +89,29 @@ public class GamePanel {
         }
     }
 
+    private static class ScorePopup {
+        String text;
+        float x;
+        float y;
+        float life;
+        float maxLife;
+    }
+
+    private static class EatSpark {
+        float x;
+        float y;
+        float vx;
+        float vy;
+        float life;
+        float maxLife;
+        float size;
+        boolean golden;
+    }
+
     private final SpriteBatch batch;
     private final ShapeRenderer shapeRenderer;
     private final BitmapFont countdownFont;
+    private final BitmapFont popupFont;
     private final Snake snake;
 
     private TiledMap tiledMap;
@@ -122,6 +143,8 @@ public class GamePanel {
     private float moveInterval = 0.15f;
     private float bounceTimer = 0f;
     private final List<Position> bounceFromBody = new ArrayList<>();
+    private final List<ScorePopup> scorePopups = new ArrayList<>();
+    private final List<EatSpark> eatSparks = new ArrayList<>();
     private boolean gameOver = false;
     private int score = 0;
 
@@ -131,6 +154,7 @@ public class GamePanel {
         this.countdownFont = new BitmapFont();
         this.countdownFont.setUseIntegerPositions(false);
         this.countdownFont.getData().setScale(0.85f);
+        this.popupFont = loadPopupFont();
         this.snake = snake;
 
         try {
@@ -153,6 +177,8 @@ public class GamePanel {
         bomb.setActive(false);
         bombRespawnTimer = 0f;
         explosionEffect.reset();
+        scorePopups.clear();
+        eatSparks.clear();
         for (TimedPowerUp powerUp : powerUps) {
             powerUp.deactivate();
         }
@@ -168,6 +194,7 @@ public class GamePanel {
 
     public void update(float delta) {
         explosionEffect.update(delta);
+        updateEatEffects(delta);
 
         if (gameOver) {
             if (bounceTimer > 0f) {
@@ -368,8 +395,13 @@ public class GamePanel {
 
         // 3. Makan Apel
         if (apple.isEatenBy(snake)) {
+            Position eatenPos = apple.getPosition();
+            int gainedPoints = apple.getPoints();
             apple.onEaten(snake);
-            score += apple.getPoints();
+            score += gainedPoints;
+            if (eatenPos != null) {
+                spawnAppleEatEffect(eatenPos, gainedPoints);
+            }
             apple.respawn(randomFreePosition(false));
         }
 
@@ -573,6 +605,9 @@ public class GamePanel {
             renderBombFuseBar(renderOriginX, renderOriginY);
             renderBombCountdownText(renderOriginX, renderOriginY);
         }
+
+        // Render efek percikan & teks "+10" saat makan apel
+        renderAppleEatEffects(renderOriginX, renderOriginY);
 
         // Render efek ledakan 3x3 di atas arena
         explosionEffect.render(
@@ -944,6 +979,112 @@ public class GamePanel {
         }
     }
 
+    private BitmapFont loadPopupFont() {
+        try {
+            Texture fontTexture = new Texture(Gdx.files.internal("font/ui.png"), true);
+            fontTexture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
+            BitmapFont loaded = new BitmapFont(Gdx.files.internal("font/ui.fnt"), new TextureRegion(fontTexture), false);
+            loaded.setOwnsTexture(true);
+            loaded.setUseIntegerPositions(false);
+            loaded.getData().setScale(0.24f);
+            return loaded;
+        } catch (Exception e) {
+            BitmapFont fallback = new BitmapFont();
+            fallback.setUseIntegerPositions(false);
+            fallback.getData().setScale(1.0f);
+            return fallback;
+        }
+    }
+
+    private void spawnAppleEatEffect(Position tilePos, int points) {
+        float cx = (tilePos.x() + 0.5f) * TILE_SIZE;
+        float cy = (tilePos.y() + 0.5f) * TILE_SIZE;
+
+        ScorePopup popup = new ScorePopup();
+        popup.text = "+" + points;
+        popup.x = cx;
+        popup.y = cy + 12f;
+        popup.maxLife = 0.85f;
+        popup.life = popup.maxLife;
+        scorePopups.add(popup);
+
+        int sparkCount = 14;
+        for (int i = 0; i < sparkCount; i++) {
+            EatSpark spark = new EatSpark();
+            float angle = (MathUtils.PI2 * i) / sparkCount + MathUtils.random(-0.18f, 0.18f);
+            float speed = MathUtils.random(40f, 115f);
+            spark.x = cx;
+            spark.y = cy;
+            spark.vx = MathUtils.cos(angle) * speed;
+            spark.vy = MathUtils.sin(angle) * speed;
+            spark.maxLife = MathUtils.random(0.30f, 0.55f);
+            spark.life = spark.maxLife;
+            spark.size = MathUtils.random(2.4f, 4.8f);
+            spark.golden = (i % 2 == 0);
+            eatSparks.add(spark);
+        }
+    }
+
+    private void updateEatEffects(float delta) {
+        for (int i = scorePopups.size() - 1; i >= 0; i--) {
+            ScorePopup popup = scorePopups.get(i);
+            popup.life -= delta;
+            popup.y += 28f * delta;
+            if (popup.life <= 0f) {
+                scorePopups.remove(i);
+            }
+        }
+        for (int i = eatSparks.size() - 1; i >= 0; i--) {
+            EatSpark spark = eatSparks.get(i);
+            spark.life -= delta;
+            spark.x += spark.vx * delta;
+            spark.y += spark.vy * delta;
+            spark.vx *= Math.max(0f, 1f - 2.8f * delta);
+            spark.vy *= Math.max(0f, 1f - 2.8f * delta);
+            if (spark.life <= 0f) {
+                eatSparks.remove(i);
+            }
+        }
+    }
+
+    private void renderAppleEatEffects(float originX, float originY) {
+        if (!eatSparks.isEmpty()) {
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+            for (int i = 0; i < eatSparks.size(); i++) {
+                EatSpark spark = eatSparks.get(i);
+                float alpha = MathUtils.clamp(spark.life / spark.maxLife, 0f, 1f);
+                if (spark.golden) {
+                    shapeRenderer.setColor(1f, 0.90f, 0.30f, alpha);
+                } else {
+                    shapeRenderer.setColor(1f, 0.35f, 0.25f, alpha);
+                }
+                shapeRenderer.circle(originX + spark.x, originY + spark.y, spark.size * alpha, 10);
+            }
+            shapeRenderer.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
+
+        if (!scorePopups.isEmpty() && popupFont != null) {
+            batch.begin();
+            for (int i = 0; i < scorePopups.size(); i++) {
+                ScorePopup popup = scorePopups.get(i);
+                float alpha = MathUtils.clamp((popup.life / popup.maxLife) * 1.4f, 0f, 1f);
+                float drawX = originX + popup.x - 24f;
+                float drawY = originY + popup.y;
+
+                popupFont.setColor(0.08f, 0.05f, 0.02f, 0.85f * alpha);
+                popupFont.draw(batch, popup.text, drawX + 1.5f, drawY - 1.5f, 48f, Align.center, false);
+
+                popupFont.setColor(1f, 0.95f, 0.40f, alpha);
+                popupFont.draw(batch, popup.text, drawX, drawY, 48f, Align.center, false);
+            }
+            popupFont.setColor(Color.WHITE);
+            batch.end();
+        }
+    }
+
     public boolean isExplosionActive() {
         return explosionEffect.isActive();
     }
@@ -961,6 +1102,9 @@ public class GamePanel {
         shapeRenderer.dispose();
         if (countdownFont != null) {
             countdownFont.dispose();
+        }
+        if (popupFont != null) {
+            popupFont.dispose();
         }
         if (mapRenderer != null) {
             mapRenderer.dispose();
