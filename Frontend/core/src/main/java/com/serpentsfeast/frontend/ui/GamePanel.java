@@ -37,6 +37,8 @@ public class GamePanel {
     public static final int OFFSET_X = 0;
     public static final int OFFSET_Y = 0;
     private static final float BOUNCE_DURATION = 0.18f;
+    // Jeda sebelum tampilan Leaderboard Game Over muncul agar animasi pantulan & bintang pusing terlihat jelas
+    private static final float CRASH_GAME_OVER_DELAY = 1.65f;
 
     private static final int PLAY_MIN_X = 1;
     private static final int PLAY_MAX_X = GRID_COLS - 2; // 18
@@ -128,6 +130,7 @@ public class GamePanel {
     );
     private final Bomb bomb = new Bomb(new Position(3, 9), BOMB_FUSE_SECONDS, Bomb.DEFAULT_BLAST_RADIUS);
     private final ExplosionEffect explosionEffect = new ExplosionEffect();
+    private final DizzyStarsEffect dizzyEffect = new DizzyStarsEffect();
 
     private float stoneTimer = 0f;
     private float bombRespawnTimer = 0f;
@@ -142,6 +145,7 @@ public class GamePanel {
     private float moveTimer = 0f;
     private float moveInterval = 0.15f;
     private float bounceTimer = 0f;
+    private float gameOverDelayTimer = 0f;
     private final List<Position> bounceFromBody = new ArrayList<>();
     private final List<ScorePopup> scorePopups = new ArrayList<>();
     private final List<EatSpark> eatSparks = new ArrayList<>();
@@ -177,6 +181,8 @@ public class GamePanel {
         bomb.setActive(false);
         bombRespawnTimer = 0f;
         explosionEffect.reset();
+        dizzyEffect.reset();
+        gameOverDelayTimer = 0f;
         scorePopups.clear();
         eatSparks.clear();
         for (TimedPowerUp powerUp : powerUps) {
@@ -194,11 +200,15 @@ public class GamePanel {
 
     public void update(float delta) {
         explosionEffect.update(delta);
+        dizzyEffect.update(delta);
         updateEatEffects(delta);
 
         if (gameOver) {
             if (bounceTimer > 0f) {
                 bounceTimer = Math.max(0f, bounceTimer - delta);
+            }
+            if (gameOverDelayTimer > 0f) {
+                gameOverDelayTimer = Math.max(0f, gameOverDelayTimer - delta);
             }
             return;
         }
@@ -278,6 +288,8 @@ public class GamePanel {
         // Ledakan bom langsung mengakhiri permainan tanpa animasi pantulan mundur
         bounceFromBody.clear();
         bounceTimer = 0f;
+        dizzyEffect.reset();
+        gameOverDelayTimer = 0f;
         gameOver = true;
     }
 
@@ -371,6 +383,8 @@ public class GamePanel {
         // Mundurkan seluruh tubuh ular 1 kotak menjauhi obstacle/dinding
         snake.stepBack(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Y, PLAY_MAX_Y);
         bounceTimer = BOUNCE_DURATION;
+        dizzyEffect.trigger();
+        gameOverDelayTimer = CRASH_GAME_OVER_DELAY;
         gameOver = true;
     }
 
@@ -524,8 +538,8 @@ public class GamePanel {
             batch.setProjectionMatrix(camera.combined);
         }
 
-        float shakeX = explosionEffect.getShakeOffset(4f);
-        float shakeY = explosionEffect.getShakeOffset(4f);
+        float shakeX = explosionEffect.getShakeOffset(4f) + dizzyEffect.getShakeOffset(3f);
+        float shakeY = explosionEffect.getShakeOffset(4f) + dizzyEffect.getShakeOffset(3f);
         float renderOriginX = OFFSET_X + shakeX;
         float renderOriginY = OFFSET_Y + shakeY;
 
@@ -608,6 +622,9 @@ public class GamePanel {
 
         // Render efek percikan & teks "+10" saat makan apel
         renderAppleEatEffects(renderOriginX, renderOriginY);
+
+        // Render animasi bintang pusing berputar di atas kepala ular saat menabrak rintangan
+        renderDizzyStars(renderOriginX, renderOriginY);
 
         // Render efek ledakan 3x3 di atas arena
         explosionEffect.render(
@@ -1085,8 +1102,37 @@ public class GamePanel {
         }
     }
 
+    private void renderDizzyStars(float originX, float originY) {
+        if (!dizzyEffect.isActive()) {
+            return;
+        }
+        List<Position> segments = snake.getBodyList();
+        if (segments.isEmpty()) {
+            return;
+        }
+
+        Position head = segments.get(0);
+        float headTileX = head.x();
+        float headTileY = head.y();
+        if (bounceTimer > 0f && bounceFromBody.size() == segments.size()) {
+            float t = 1f - (bounceTimer / BOUNCE_DURATION);
+            float eased = 1f - (1f - t) * (1f - t);
+            Position fromHead = bounceFromBody.get(0);
+            headTileX = MathUtils.lerp(fromHead.x(), head.x(), eased);
+            headTileY = MathUtils.lerp(fromHead.y(), head.y(), eased);
+        }
+
+        float headCenterX = originX + (headTileX + 0.5f) * TILE_SIZE;
+        float headCenterY = originY + (headTileY + 0.5f) * TILE_SIZE;
+        dizzyEffect.render(shapeRenderer, headCenterX, headCenterY, originY + GRID_ROWS * TILE_SIZE);
+    }
+
     public boolean isExplosionActive() {
         return explosionEffect.isActive();
+    }
+
+    public boolean isGameOverDelayActive() {
+        return explosionEffect.isActive() || gameOverDelayTimer > 0f;
     }
 
     public boolean isGameOver() {

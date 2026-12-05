@@ -1,6 +1,7 @@
 package com.serpentsfeast.frontend.audio;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.files.FileHandle;
@@ -37,6 +38,11 @@ public class AudioManager {
     private float sfxVolume = 1.0f; // Default 100% agar SFX terdengar jelas
     private boolean muted = false;
 
+    private static final String PREFS_NAME = "serpentsfeast";
+    private static final String PREF_BGM_VOL = "audio_bgm_vol";
+    private static final String PREF_SFX_VOL = "audio_sfx_vol";
+    private static final String PREF_MUTED = "audio_muted";
+
     private Music currentBgm;
     private String currentBgmKey;
     private boolean initialized = false;
@@ -58,6 +64,8 @@ public class AudioManager {
      */
     public void init() {
         if (initialized) return;
+
+        loadAudioPreferences();
 
         // --- Load BGM ---
         Music bgm = loadMusic("bgm.wav", "bgm.mp3");
@@ -257,7 +265,11 @@ public class AudioManager {
 
     public void setBgmVolume(float volume) {
         this.bgmVolume = Math.max(0f, Math.min(1f, volume));
+        if (this.bgmVolume > 0.001f && this.muted) {
+            this.muted = false;
+        }
         updateBgmVolume();
+        saveAudioPreferences();
     }
 
     public float getBgmVolume() {
@@ -266,6 +278,11 @@ public class AudioManager {
 
     public void setSfxVolume(float volume) {
         this.sfxVolume = Math.max(0f, Math.min(1f, volume));
+        if (this.sfxVolume > 0.001f && this.muted) {
+            this.muted = false;
+            updateBgmVolume();
+        }
+        saveAudioPreferences();
     }
 
     public float getSfxVolume() {
@@ -275,6 +292,30 @@ public class AudioManager {
     public void setMuted(boolean muted) {
         this.muted = muted;
         updateBgmVolume();
+        saveAudioPreferences();
+    }
+
+    private void loadAudioPreferences() {
+        try {
+            if (Gdx.app != null) {
+                Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+                this.bgmVolume = Math.max(0f, Math.min(1f, prefs.getFloat(PREF_BGM_VOL, 0.45f)));
+                this.sfxVolume = Math.max(0f, Math.min(1f, prefs.getFloat(PREF_SFX_VOL, 1.0f)));
+                this.muted = prefs.getBoolean(PREF_MUTED, false);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void saveAudioPreferences() {
+        try {
+            if (Gdx.app != null) {
+                Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+                prefs.putFloat(PREF_BGM_VOL, bgmVolume);
+                prefs.putFloat(PREF_SFX_VOL, sfxVolume);
+                prefs.putBoolean(PREF_MUTED, muted);
+                prefs.flush();
+            }
+        } catch (Exception ignored) {}
     }
 
     public boolean isMuted() {
