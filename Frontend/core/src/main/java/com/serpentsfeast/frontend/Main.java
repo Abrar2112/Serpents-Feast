@@ -30,6 +30,7 @@ import com.serpentsfeast.frontend.ui.AuthScreen;
 import com.serpentsfeast.frontend.ui.GamePanel;
 import com.serpentsfeast.frontend.ui.LeaderboardOverlay;
 import com.serpentsfeast.frontend.ui.LoadingScreen;
+import com.serpentsfeast.frontend.ui.UiStyle;
 
 import java.util.List;
 
@@ -63,31 +64,40 @@ public class Main extends ApplicationAdapter {
     private UserSession currentSession;
     private AppScreen currentScreen = AppScreen.LOADING;
 
-    // --- Pause, High Score & Cursor ---
+    // --- Pause, High Score, Animasi UI & Cursor ---
     private boolean paused = false;
     private boolean scoreSubmitted = false;
     private int highScore;
     private Preferences prefs;
     private final Vector2 mousePos = new Vector2();
     private boolean lastHandCursor = false;
+    private float uiAnimTime = 0f;
+    private boolean draggingMenuBgm = false;
+    private boolean draggingMenuSfx = false;
+    private boolean draggingPauseBgm = false;
+    private boolean draggingPauseSfx = false;
 
-    // --- Tombol Main Menu ---
-    private final Rectangle menuPlayBtn = new Rectangle(160, 294, 320, 42);
-    private final Rectangle menuLeaderboardBtn = new Rectangle(160, 240, 320, 40);
-    private final Rectangle menuMuteBtn = new Rectangle(160, 188, 154, 38);
-    private final Rectangle menuLogoutBtn = new Rectangle(326, 188, 154, 38);
-    private final Rectangle menuExitBtn = new Rectangle(160, 136, 320, 38);
+    // --- Tombol & Slider Main Menu ---
+    private final Rectangle menuPlayBtn = new Rectangle(128, 326, 384, 42);
+    private final Rectangle menuLeaderboardBtn = new Rectangle(128, 274, 384, 40);
+    private final Rectangle menuBgmSlider = new Rectangle(216, 214, 166, 10);
+    private final Rectangle menuSfxSlider = new Rectangle(216, 178, 166, 10);
+    private final Rectangle menuMuteBtn = new Rectangle(440, 174, 62, 52);
+    private final Rectangle menuLogoutBtn = new Rectangle(128, 96, 186, 38);
+    private final Rectangle menuExitBtn = new Rectangle(326, 96, 186, 38);
 
     // --- Tombol HUD Atas Saat Bermain ---
-    private final Rectangle hudPauseBtn = new Rectangle(386, 464, 76, 32);
-    private final Rectangle hudMuteBtn = new Rectangle(468, 464, 76, 32);
+    private final Rectangle hudPauseBtn = new Rectangle(384, 464, 76, 32);
+    private final Rectangle hudMuteBtn = new Rectangle(466, 464, 78, 32);
     private final Rectangle hudMenuBtn = new Rectangle(550, 464, 76, 32);
 
-    // --- Tombol Pause Overlay ---
-    private final Rectangle pauseResumeBtn = new Rectangle(190, 282, 260, 38);
-    private final Rectangle pauseMuteBtn = new Rectangle(190, 232, 260, 36);
-    private final Rectangle pauseMenuBtn = new Rectangle(190, 182, 260, 36);
-    private final Rectangle pauseExitBtn = new Rectangle(190, 132, 260, 36);
+    // --- Tombol & Slider Pause Overlay ---
+    private final Rectangle pauseResumeBtn = new Rectangle(154, 316, 332, 42);
+    private final Rectangle pauseBgmSlider = new Rectangle(228, 250, 140, 10);
+    private final Rectangle pauseSfxSlider = new Rectangle(228, 214, 140, 10);
+    private final Rectangle pauseMuteBtn = new Rectangle(422, 210, 56, 52);
+    private final Rectangle pauseMenuBtn = new Rectangle(154, 140, 332, 38);
+    private final Rectangle pauseExitBtn = new Rectangle(154, 92, 332, 38);
 
     @Override
     public void create() {
@@ -126,10 +136,11 @@ public class Main extends ApplicationAdapter {
             public void run() {
                 currentScreen = AppScreen.AUTH;
                 Gdx.input.setInputProcessor(authScreen.getInputProcessor());
+                AudioManager.getInstance().playBGM();
             }
         });
 
-        // Inisialisasi Aset Gambar & Audio
+        // Inisialisasi Aset Gambar & Audio (BGM mulai diputar setelah layar loading selesai)
         AssetManager.getInstance();
         AudioManager.getInstance().init();
         initGame();
@@ -174,6 +185,7 @@ public class Main extends ApplicationAdapter {
         viewport.apply();
         camera.update();
         float delta = Gdx.graphics.getDeltaTime();
+        uiAnimTime += delta;
 
         switch (currentScreen) {
             case LOADING:
@@ -199,28 +211,36 @@ public class Main extends ApplicationAdapter {
         updateMousePos();
         float mx = mousePos.x;
         float my = mousePos.y;
+        AudioManager audio = AudioManager.getInstance();
 
         boolean hoverPlay = menuPlayBtn.contains(mx, my);
         boolean hoverLb = menuLeaderboardBtn.contains(mx, my);
+        boolean hoverBgm = UiStyle.isSliderHit(menuBgmSlider, mx, my);
+        boolean hoverSfx = UiStyle.isSliderHit(menuSfxSlider, mx, my);
         boolean hoverMute = menuMuteBtn.contains(mx, my);
         boolean hoverLogout = menuLogoutBtn.contains(mx, my);
         boolean hoverExit = menuExitBtn.contains(mx, my);
-        setHandCursor(hoverPlay || hoverLb || hoverMute || hoverLogout || hoverExit);
+        setHandCursor(hoverPlay || hoverLb || hoverBgm || hoverSfx || hoverMute || hoverLogout || hoverExit
+                || draggingMenuBgm || draggingMenuSfx);
 
         if (Gdx.input.justTouched()) {
-            if (hoverPlay) {
+            if (hoverBgm) {
+                draggingMenuBgm = true;
+                audio.setBgmVolume(UiStyle.computeSliderValue(menuBgmSlider, mx));
+            } else if (hoverSfx) {
+                draggingMenuSfx = true;
+                audio.setSfxVolume(UiStyle.computeSliderValue(menuSfxSlider, mx));
+            } else if (hoverPlay) {
                 initGame();
-                AudioManager.getInstance().playBGM();
+                audio.playBGM();
                 setHandCursor(false);
                 currentScreen = AppScreen.PLAYING;
                 return;
-            }
-            if (hoverLb) {
+            } else if (hoverLb) {
                 openStandaloneLeaderboard();
                 return;
-            }
-            if (hoverMute) {
-                AudioManager.getInstance().toggleMute();
+            } else if (hoverMute) {
+                audio.toggleMute();
             } else if (hoverLogout) {
                 logoutToAuth();
                 return;
@@ -228,73 +248,137 @@ public class Main extends ApplicationAdapter {
                 exitGame();
                 return;
             }
+        } else if (Gdx.input.isTouched()) {
+            if (draggingMenuBgm) {
+                audio.setBgmVolume(UiStyle.computeSliderValue(menuBgmSlider, mx));
+            } else if (draggingMenuSfx) {
+                audio.setSfxVolume(UiStyle.computeSliderValue(menuSfxSlider, mx));
+            }
+        } else {
+            if (draggingMenuSfx) {
+                audio.playMove();
+            }
+            draggingMenuBgm = false;
+            draggingMenuSfx = false;
         }
 
-        Gdx.gl.glClearColor(0.13f, 0.32f, 0.23f, 1f);
+        Gdx.gl.glClearColor(0.08f, 0.21f, 0.14f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
 
         shape.setProjectionMatrix(camera.combined);
         shape.begin(ShapeRenderer.ShapeType.Filled);
-        // Kotak menu utama
-        shape.setColor(0.23f, 0.15f, 0.09f, 1f);
-        shape.rect(106, 102, 428, 358);
-        shape.setColor(0.91f, 0.83f, 0.63f, 1f);
-        shape.rect(110, 106, 420, 350);
+        UiStyle.drawAmbientBackdrop(shape, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, uiAnimTime);
+        UiStyle.drawCard(shape, 86f, 44f, 468f, 434f, 14f);
 
-        // Tombol klik kursor
-        boolean isMuted = AudioManager.getInstance().isMuted();
-        drawButton(menuPlayBtn, 0.76f, 0.23f, 0.16f, hoverPlay);
-        drawButton(menuLeaderboardBtn, 0.25f, 0.46f, 0.15f, hoverLb);
-        drawButton(menuMuteBtn, isMuted ? 0.55f : 0.42f, isMuted ? 0.28f : 0.48f, isMuted ? 0.20f : 0.22f, hoverMute);
-        drawButton(menuLogoutBtn, 0.52f, 0.40f, 0.24f, hoverLogout);
-        drawButton(menuExitBtn, 0.42f, 0.18f, 0.14f, hoverExit);
+        // Pill info pemain & high score
+        UiStyle.drawInsetPanel(shape, 128f, 382f, 384f, 30f, 8f);
+
+        // Panel pengaturan volume audio (BGM & SFX)
+        UiStyle.drawInsetPanel(shape, 128f, 152f, 384f, 108f, 10f);
+
+        boolean isMuted = audio.isMuted();
+        UiStyle.drawButton(shape, menuPlayBtn, 0.78f, 0.24f, 0.16f, hoverPlay, true);
+        UiStyle.drawButton(shape, menuLeaderboardBtn, 0.18f, 0.50f, 0.22f, hoverLb, true);
+        UiStyle.drawSlider(shape, menuBgmSlider, audio.getBgmVolume(), isMuted, hoverBgm, draggingMenuBgm);
+        UiStyle.drawSlider(shape, menuSfxSlider, audio.getSfxVolume(), isMuted, hoverSfx, draggingMenuSfx);
+        UiStyle.drawButton(shape, menuMuteBtn,
+                isMuted ? 0.66f : 0.22f,
+                isMuted ? 0.26f : 0.50f,
+                isMuted ? 0.18f : 0.24f,
+                hoverMute, true);
+        UiStyle.drawButton(shape, menuLogoutBtn, 0.50f, 0.38f, 0.22f, hoverLogout, true);
+        UiStyle.drawButton(shape, menuExitBtn, 0.44f, 0.18f, 0.14f, hoverExit, true);
         shape.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.getData().setScale(0.5f);
-        font.setColor(0.25f, 0.42f, 0.12f, 1f);
-        font.draw(batch, "SERPENT'S FEAST", 0, 432, VIRTUAL_WIDTH, Align.center, false);
-        font.getData().setScale(0.25f);
+        UiStyle.drawTitle(batch, font, "SERPENT'S FEAST", 0f, 456f, VIRTUAL_WIDTH, 0.48f, UiStyle.TEXT_TITLE_GREEN);
 
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
+        font.getData().setScale(0.22f);
+        font.setColor(UiStyle.TEXT_DARK);
         String playerLabel = currentSession != null ? currentSession.getUsername() : "-";
-        font.draw(batch, "Pemain: " + playerLabel + "   |   High Score: " + highScore, 0, 374, VIRTUAL_WIDTH, Align.center, false);
+        font.draw(batch, "Pemain: " + playerLabel + "   |   High Score: " + highScore, 128f, 403f, 384f, Align.center, false);
 
+        UiStyle.drawButtonLabel(batch, font, "MULAI GAME", menuPlayBtn, 0.26f, hoverPlay, true);
+        UiStyle.drawButtonLabel(batch, font, "LEADERBOARD", menuLeaderboardBtn, 0.24f, hoverLb, true);
+
+        // Label pengaturan volume BGM & SFX
+        int bgmPct = Math.round(audio.getBgmVolume() * 100f);
+        int sfxPct = Math.round(audio.getSfxVolume() * 100f);
+        font.getData().setScale(0.21f);
+        font.setColor(UiStyle.TEXT_DARK);
+        font.draw(batch, "Pengaturan Audio", 142f, 250f);
+        float menuBgmTextY = menuBgmSlider.y + menuBgmSlider.height * 0.5f + font.getCapHeight() * 0.5f + 1f;
+        float menuSfxTextY = menuSfxSlider.y + menuSfxSlider.height * 0.5f + font.getCapHeight() * 0.5f + 1f;
+        font.draw(batch, "Musik", 142f, menuBgmTextY);
+        font.draw(batch, isMuted ? "MUTE" : (bgmPct + "%"), 384f, menuBgmTextY, 48f, Align.right, false);
+        font.draw(batch, "Efek", 142f, menuSfxTextY);
+        font.draw(batch, isMuted ? "MUTE" : (sfxPct + "%"), 384f, menuSfxTextY, 48f, Align.right, false);
+
+        UiStyle.drawButtonLabel(batch, font, isMuted ? "ON" : "MUTE", menuMuteBtn, 0.20f, hoverMute, true);
+        UiStyle.drawButtonLabel(batch, font, "LOGOUT", menuLogoutBtn, 0.23f, hoverLogout, true);
+        UiStyle.drawButtonLabel(batch, font, "KELUAR", menuExitBtn, 0.23f, hoverExit, true);
+
+        font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
         font.setColor(Color.WHITE);
-        font.draw(batch, "MULAI GAME", menuPlayBtn.x, menuPlayBtn.y + 28, menuPlayBtn.width, Align.center, false);
-        font.draw(batch, "LEADERBOARD", menuLeaderboardBtn.x, menuLeaderboardBtn.y + 26, menuLeaderboardBtn.width, Align.center, false);
-        font.draw(batch, isMuted ? "AUDIO: MUTED" : "AUDIO: ON", menuMuteBtn.x, menuMuteBtn.y + 25, menuMuteBtn.width, Align.center, false);
-        font.draw(batch, "LOGOUT", menuLogoutBtn.x, menuLogoutBtn.y + 25, menuLogoutBtn.width, Align.center, false);
-        font.draw(batch, "EXIT", menuExitBtn.x, menuExitBtn.y + 25, menuExitBtn.width, Align.center, false);
         batch.end();
     }
 
     private void renderPause(float mx, float my) {
+        AudioManager audio = AudioManager.getInstance();
         boolean hoverResume = pauseResumeBtn.contains(mx, my);
+        boolean hoverBgm = UiStyle.isSliderHit(pauseBgmSlider, mx, my);
+        boolean hoverSfx = UiStyle.isSliderHit(pauseSfxSlider, mx, my);
         boolean hoverMute = pauseMuteBtn.contains(mx, my);
         boolean hoverMenu = pauseMenuBtn.contains(mx, my);
         boolean hoverExit = pauseExitBtn.contains(mx, my);
-        setHandCursor(hoverResume || hoverMute || hoverMenu || hoverExit);
+        setHandCursor(hoverResume || hoverBgm || hoverSfx || hoverMute || hoverMenu || hoverExit
+                || draggingPauseBgm || draggingPauseSfx);
 
         if (Gdx.input.justTouched()) {
-            if (hoverResume) {
+            if (hoverBgm) {
+                draggingPauseBgm = true;
+                audio.setBgmVolume(UiStyle.computeSliderValue(pauseBgmSlider, mx));
+                audio.resumeBGM();
+            } else if (hoverSfx) {
+                draggingPauseSfx = true;
+                audio.setSfxVolume(UiStyle.computeSliderValue(pauseSfxSlider, mx));
+            } else if (hoverResume) {
                 paused = false;
-                AudioManager.getInstance().resumeBGM();
+                draggingPauseBgm = false;
+                draggingPauseSfx = false;
+                audio.resumeBGM();
                 setHandCursor(false);
                 return;
-            }
-            if (hoverMute) {
-                AudioManager.getInstance().toggleMute();
+            } else if (hoverMute) {
+                audio.toggleMute();
             } else if (hoverMenu) {
                 paused = false;
-                AudioManager.getInstance().resumeBGM();
+                draggingPauseBgm = false;
+                draggingPauseSfx = false;
+                audio.resumeBGM();
                 currentScreen = AppScreen.MENU;
                 return;
             } else if (hoverExit) {
                 exitGame();
                 return;
             }
+        } else if (Gdx.input.isTouched()) {
+            if (draggingPauseBgm) {
+                audio.setBgmVolume(UiStyle.computeSliderValue(pauseBgmSlider, mx));
+            } else if (draggingPauseSfx) {
+                audio.setSfxVolume(UiStyle.computeSliderValue(pauseSfxSlider, mx));
+            }
+        } else {
+            if (draggingPauseSfx) {
+                audio.playMove();
+            }
+            draggingPauseBgm = false;
+            draggingPauseSfx = false;
         }
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -303,38 +387,56 @@ public class Main extends ApplicationAdapter {
         shape.setProjectionMatrix(camera.combined);
         shape.begin(ShapeRenderer.ShapeType.Filled);
         // Gelapkan layar game
-        shape.setColor(0f, 0f, 0f, 0.65f);
+        shape.setColor(0.03f, 0.08f, 0.05f, 0.72f);
         shape.rect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
-        // Kotak pause
-        shape.setColor(0.23f, 0.15f, 0.09f, 1f);
-        shape.rect(156, 102, 328, 320);
-        shape.setColor(0.91f, 0.83f, 0.63f, 1f);
-        shape.rect(160, 106, 320, 312);
 
-        boolean isMuted = AudioManager.getInstance().isMuted();
-        drawButton(pauseResumeBtn, 0.25f, 0.46f, 0.15f, hoverResume);
-        drawButton(pauseMuteBtn, isMuted ? 0.55f : 0.42f, isMuted ? 0.28f : 0.48f, isMuted ? 0.20f : 0.22f, hoverMute);
-        drawButton(pauseMenuBtn, 0.52f, 0.40f, 0.24f, hoverMenu);
-        drawButton(pauseExitBtn, 0.76f, 0.23f, 0.16f, hoverExit);
+        // Kartu modal Pause
+        UiStyle.drawCard(shape, 118f, 56f, 404f, 404f, 14f);
+        UiStyle.drawInsetPanel(shape, 154f, 372f, 332f, 28f, 8f);
+        UiStyle.drawInsetPanel(shape, 154f, 194f, 332f, 108f, 10f);
+
+        boolean isMuted = audio.isMuted();
+        UiStyle.drawButton(shape, pauseResumeBtn, 0.18f, 0.52f, 0.22f, hoverResume, true);
+        UiStyle.drawSlider(shape, pauseBgmSlider, audio.getBgmVolume(), isMuted, hoverBgm, draggingPauseBgm);
+        UiStyle.drawSlider(shape, pauseSfxSlider, audio.getSfxVolume(), isMuted, hoverSfx, draggingPauseSfx);
+        UiStyle.drawButton(shape, pauseMuteBtn,
+                isMuted ? 0.66f : 0.22f,
+                isMuted ? 0.26f : 0.50f,
+                isMuted ? 0.18f : 0.24f,
+                hoverMute, true);
+        UiStyle.drawButton(shape, pauseMenuBtn, 0.50f, 0.38f, 0.22f, hoverMenu, true);
+        UiStyle.drawButton(shape, pauseExitBtn, 0.74f, 0.22f, 0.16f, hoverExit, true);
         shape.end();
-
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.getData().setScale(0.5f);
-        font.setColor(0.76f, 0.23f, 0.16f, 1f);
-        font.draw(batch, "PAUSE", 0, 398, VIRTUAL_WIDTH, Align.center, false);
-        font.getData().setScale(0.25f);
+        UiStyle.drawTitle(batch, font, "PAUSE", 0f, 442f, VIRTUAL_WIDTH, 0.46f, UiStyle.TEXT_TITLE_CRIMSON);
 
-        font.setColor(0.23f, 0.15f, 0.09f, 1f);
-        font.draw(batch, "Score: " + gamePanel.getScore(), 0, 350, VIRTUAL_WIDTH, Align.center, false);
+        font.getData().setScale(0.22f);
+        font.setColor(UiStyle.TEXT_DARK);
+        font.draw(batch, "Score Saat Ini: " + gamePanel.getScore(), 154f, 392f, 332f, Align.center, false);
 
+        UiStyle.drawButtonLabel(batch, font, "LANJUT MAIN", pauseResumeBtn, 0.25f, hoverResume, true);
+
+        int bgmPct = Math.round(audio.getBgmVolume() * 100f);
+        int sfxPct = Math.round(audio.getSfxVolume() * 100f);
+        font.getData().setScale(0.20f);
+        font.setColor(UiStyle.TEXT_DARK);
+        font.draw(batch, "Pengaturan Audio", 168f, 290f);
+        float pauseBgmTextY = pauseBgmSlider.y + pauseBgmSlider.height * 0.5f + font.getCapHeight() * 0.5f + 1f;
+        float pauseSfxTextY = pauseSfxSlider.y + pauseSfxSlider.height * 0.5f + font.getCapHeight() * 0.5f + 1f;
+        font.draw(batch, "Musik", 168f, pauseBgmTextY);
+        font.draw(batch, isMuted ? "MUTE" : (bgmPct + "%"), 370f, pauseBgmTextY, 44f, Align.right, false);
+        font.draw(batch, "Efek", 168f, pauseSfxTextY);
+        font.draw(batch, isMuted ? "MUTE" : (sfxPct + "%"), 370f, pauseSfxTextY, 44f, Align.right, false);
+
+        UiStyle.drawButtonLabel(batch, font, isMuted ? "ON" : "MUTE", pauseMuteBtn, 0.19f, hoverMute, true);
+        UiStyle.drawButtonLabel(batch, font, "KEMBALI KE MENU", pauseMenuBtn, 0.23f, hoverMenu, true);
+        UiStyle.drawButtonLabel(batch, font, "KELUAR", pauseExitBtn, 0.23f, hoverExit, true);
+
+        font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
         font.setColor(Color.WHITE);
-        font.draw(batch, "LANJUT MAIN", pauseResumeBtn.x, pauseResumeBtn.y + 25, pauseResumeBtn.width, Align.center, false);
-        font.draw(batch, isMuted ? "AUDIO: MUTED" : "AUDIO: ON", pauseMuteBtn.x, pauseMuteBtn.y + 24, pauseMuteBtn.width, Align.center, false);
-        font.draw(batch, "KEMBALI KE MENU", pauseMenuBtn.x, pauseMenuBtn.y + 24, pauseMenuBtn.width, Align.center, false);
-        font.draw(batch, "EXIT", pauseExitBtn.x, pauseExitBtn.y + 24, pauseExitBtn.width, Align.center, false);
         batch.end();
     }
 
@@ -350,12 +452,21 @@ public class Main extends ApplicationAdapter {
                 currentScreen = AppScreen.MENU;
                 return;
             } else if (action == LeaderboardOverlay.Action.REFRESH) {
-                refreshLeaderboard("Memuat ulang leaderboard...");
+                refreshLeaderboard("Data leaderboard terbaru berhasil dimuat dari database!");
             }
         }
 
-        Gdx.gl.glClearColor(0.13f, 0.32f, 0.23f, 1f);
+        Gdx.gl.glClearColor(0.08f, 0.21f, 0.14f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shape.setProjectionMatrix(camera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        UiStyle.drawAmbientBackdrop(shape, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, uiAnimTime);
+        shape.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
         String username = currentSession != null ? currentSession.getUsername() : "-";
         leaderboardOverlay.render(camera, batch, font, false, username, 0, highScore, mx, my);
     }
@@ -401,69 +512,77 @@ public class Main extends ApplicationAdapter {
             }
         }
 
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shape.setProjectionMatrix(camera.combined);
         shape.begin(ShapeRenderer.ShapeType.Filled);
-        // Latar bar HUD atas (di atas arena 640x448)
-        shape.setColor(0.10f, 0.14f, 0.11f, 1f);
+        // Latar bar HUD atas (hijau hutan gelap + lis emas di bawah)
+        shape.setColor(0.08f, 0.16f, 0.11f, 1f);
         shape.rect(0, 448, VIRTUAL_WIDTH, 64);
+        shape.setColor(0.78f, 0.63f, 0.34f, 0.85f);
+        shape.rect(0, 448, VIRTUAL_WIDTH, 2.5f);
 
         boolean isMuted = AudioManager.getInstance().isMuted();
-        drawButton(hudPauseBtn, 0.25f, 0.46f, 0.15f, hoverPause);
-        drawButton(hudMuteBtn, isMuted ? 0.55f : 0.48f, isMuted ? 0.25f : 0.40f, isMuted ? 0.18f : 0.22f, hoverMute);
-        drawButton(hudMenuBtn, 0.72f, 0.23f, 0.16f, hoverMenu);
+        UiStyle.drawButton(shape, hudPauseBtn, 0.18f, 0.50f, 0.22f, hoverPause, true);
+        UiStyle.drawButton(shape, hudMuteBtn,
+                isMuted ? 0.64f : 0.54f,
+                isMuted ? 0.24f : 0.42f,
+                isMuted ? 0.18f : 0.22f,
+                hoverMute, true);
+        UiStyle.drawButton(shape, hudMenuBtn, 0.74f, 0.22f, 0.16f, hoverMenu, true);
         shape.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.setColor(Color.WHITE);
         String playerName = currentSession != null ? currentSession.getUsername() : "-";
-        font.draw(batch, "Player: " + playerName + "   |   Best: " + highScore, 14, 498);
-        font.setColor(0.95f, 0.88f, 0.48f, 1f);
-        font.draw(batch, "Score: " + gamePanel.getScore(), 14, 472);
+        font.getData().setScale(0.22f);
+        font.setColor(0.86f, 0.94f, 0.86f, 1f);
+        font.draw(batch, "Player: " + playerName + "   |   Best: " + highScore, 16, 498);
+        font.getData().setScale(0.26f);
+        font.setColor(UiStyle.TEXT_GOLD);
+        font.draw(batch, "Score: " + gamePanel.getScore(), 16, 473);
 
+        UiStyle.drawButtonLabel(batch, font, "PAUSE", hudPauseBtn, 0.20f, hoverPause, true);
+        UiStyle.drawButtonLabel(batch, font, isMuted ? "UNMUTE" : "MUTE", hudMuteBtn, 0.19f, hoverMute, true);
+        UiStyle.drawButtonLabel(batch, font, "MENU", hudMenuBtn, 0.20f, hoverMenu, true);
+        font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
         font.setColor(Color.WHITE);
-        font.draw(batch, "PAUSE", hudPauseBtn.x, hudPauseBtn.y + 22, hudPauseBtn.width, Align.center, false);
-        font.draw(batch, isMuted ? "UNMUTE" : "MUTE", hudMuteBtn.x, hudMuteBtn.y + 22, hudMuteBtn.width, Align.center, false);
-        font.draw(batch, "MENU", hudMenuBtn.x, hudMenuBtn.y + 22, hudMenuBtn.width, Align.center, false);
         batch.end();
 
         if (paused && !gamePanel.isGameOver()) {
             renderPause(mx, my);
         }
 
-        // Tampilkan Leaderboard dari database saat Game Over (setelah animasi ledakan selesai) + tangani klik tombolnya
-        if (gamePanel.isGameOver() && !gamePanel.isExplosionActive()) {
-            setHandCursor(leaderboardOverlay.isHoveringButton(mx, my, true));
-            if (Gdx.input.justTouched()) {
-                LeaderboardOverlay.Action action = leaderboardOverlay.handleClick(mx, my, true);
-                switch (action) {
-                    case PLAY_AGAIN:
-                        initGame();
-                        setHandCursor(false);
-                        return;
-                    case REFRESH:
-                        refreshLeaderboard("Leaderboard diperbarui dari database");
-                        break;
-                    case MENU:
-                        currentScreen = AppScreen.MENU;
-                        return;
-                    case EXIT:
-                        exitGame();
-                        return;
-                    default:
-                        break;
+        // Tampilkan Leaderboard dari database saat Game Over (setelah animasi ledakan / pantulan + bintang pusing selesai)
+        if (gamePanel.isGameOver()) {
+            if (gamePanel.isGameOverDelayActive()) {
+                setHandCursor(false);
+            } else {
+                setHandCursor(leaderboardOverlay.isHoveringButton(mx, my, true));
+                if (Gdx.input.justTouched()) {
+                    LeaderboardOverlay.Action action = leaderboardOverlay.handleClick(mx, my, true);
+                    switch (action) {
+                        case PLAY_AGAIN:
+                            initGame();
+                            setHandCursor(false);
+                            return;
+                        case REFRESH:
+                            refreshLeaderboard("Data leaderboard terbaru berhasil dimuat dari database!");
+                            break;
+                        case MENU:
+                            currentScreen = AppScreen.MENU;
+                            return;
+                        case EXIT:
+                            exitGame();
+                            return;
+                        default:
+                            break;
+                    }
                 }
+                leaderboardOverlay.render(camera, batch, font, true, playerName, gamePanel.getScore(), highScore, mx, my);
             }
-            leaderboardOverlay.render(camera, batch, font, true, playerName, gamePanel.getScore(), highScore, mx, my);
         }
-    }
-
-    private void drawButton(Rectangle rect, float r, float g, float b, boolean hovered) {
-        shape.setColor(0.23f, 0.15f, 0.09f, 1f);
-        shape.rect(rect.x - 2, rect.y - 2, rect.width + 4, rect.height + 4);
-        float boost = hovered ? 0.10f : 0f;
-        shape.setColor(Math.min(1f, r + boost), Math.min(1f, g + boost), Math.min(1f, b + boost), 1f);
-        shape.rect(rect.x, rect.y, rect.width, rect.height);
     }
 
     private void onGameOverReached() {
