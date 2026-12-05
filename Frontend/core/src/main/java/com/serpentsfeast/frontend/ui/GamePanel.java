@@ -32,8 +32,19 @@ import java.util.List;
 
 public class GamePanel {
     private static final int TILE_SIZE = 32;
-    private static final int GRID_COLS = 20;
-    private static final int GRID_ROWS = 14;
+    private static final int STAGE1_COLS = 20;
+    private static final int STAGE1_ROWS = 14;
+    // Stage 2: arena 1.5x lebih besar (rasio sama, jadi pas di layar saat di-zoom out)
+    private static final int STAGE2_COLS = 30;
+    private static final int STAGE2_ROWS = 21;
+    private static final int STAGE2_MIN_SCORE = 200;
+    private static final float STAGE2_ZOOM_SECONDS = 1.5f;
+    private static final int STAGE2_EXTRA_WALLS = 3;
+    private static final int STAGE2_EXTRA_MOVING_STONES = 1;
+    private static final int STAGE2_EXTRA_BOMBS = 1; // total 2 bom di stage 2
+    private static final float STAGE2_BOMB_OFFSET_SECONDS = 2.5f;
+    private static final float STAGE2_STONE_INTERVAL = 0.24f;
+    private static final int STAGE2_SAFE_DISTANCE = 5;
     public static final int OFFSET_X = 0;
     public static final int OFFSET_Y = 0;
     private static final float BOUNCE_DURATION = 0.18f;
@@ -41,9 +52,7 @@ public class GamePanel {
     private static final float CRASH_GAME_OVER_DELAY = 1.65f;
 
     private static final int PLAY_MIN_X = 1;
-    private static final int PLAY_MAX_X = GRID_COLS - 2; // 18
     private static final int PLAY_MIN_Y = 1;
-    private static final int PLAY_MAX_Y = GRID_ROWS - 2; // 12
 
     private static final float OBSTACLE_RELOCATE_SECONDS = 10f;
     private static final float MOVING_OBSTACLE_RELOCATE_SECONDS = 5f;
@@ -91,6 +100,13 @@ public class GamePanel {
         }
     }
 
+    // Bom tambahan stage 2, masing-masing punya efek ledakan dan timer muncul sendiri
+    private static class ExtraBomb {
+        final Bomb bomb = new Bomb(new Position(0, 0), BOMB_FUSE_SECONDS, Bomb.DEFAULT_BLAST_RADIUS);
+        final ExplosionEffect effect = new ExplosionEffect();
+        float respawnTimer;
+    }
+
     private static class ScorePopup {
         String text;
         float x;
@@ -116,6 +132,18 @@ public class GamePanel {
     private final BitmapFont popupFont;
     private final Snake snake;
 
+    // Ukuran arena aktif (berubah saat naik ke stage 2)
+    private int gridCols = STAGE1_COLS;
+    private int gridRows = STAGE1_ROWS;
+    private int playMaxX = STAGE1_COLS - 2;
+    private int playMaxY = STAGE1_ROWS - 2;
+    private int stage = 1;
+    private float zoomTimer = 0f;
+    private final List<Wall> extraWalls = new ArrayList<>();
+    private final List<MovingObstacle> extraStones = new ArrayList<>();
+    private final List<ExtraBomb> extraBombs = new ArrayList<>();
+    private TiledMap stage2Map;
+
     private TiledMap tiledMap;
     private OrthogonalTiledMapRenderer mapRenderer;
 
@@ -125,8 +153,8 @@ public class GamePanel {
         new Position(6, 9),
         Direction.RIGHT,
         0.35f,
-        PLAY_MIN_X, PLAY_MAX_X,
-        PLAY_MIN_Y, PLAY_MAX_Y
+        PLAY_MIN_X, STAGE1_COLS - 2,
+        PLAY_MIN_Y, STAGE1_ROWS - 2
     );
     private final Bomb bomb = new Bomb(new Position(3, 9), BOMB_FUSE_SECONDS, Bomb.DEFAULT_BLAST_RADIUS);
     private final ExplosionEffect explosionEffect = new ExplosionEffect();
@@ -200,6 +228,9 @@ public class GamePanel {
 
     public void update(float delta) {
         explosionEffect.update(delta);
+        for (ExtraBomb extra : extraBombs) {
+            extra.effect.update(delta);
+        }
         dizzyEffect.update(delta);
         updateEatEffects(delta);
 
@@ -213,6 +244,12 @@ public class GamePanel {
             return;
         }
 
+        // Game ditahan sebentar selama animasi zoom out
+        if (zoomTimer > 0f) {
+            zoomTimer = Math.max(0f, zoomTimer - delta);
+            return;
+        }
+
         updateObstacles(delta);
         if (gameOver) return;
 
@@ -223,6 +260,9 @@ public class GamePanel {
             moveTimer = 0f;
             snake.move();
             checkCollisions();
+            if (!gameOver && stage == 1 && score >= STAGE2_MIN_SCORE) {
+                startStage2();
+            }
         }
     }
 
@@ -234,13 +274,29 @@ public class GamePanel {
             return;
         }
 
+        for (MovingObstacle stone : extraStones) {
+            stone.update(delta);
+            if (stone.hitsSnake(snake)) {
+                stone.onCollision(snake);
+                triggerCrash(false);
+                return;
+            }
+        }
+
         stoneTimer += delta;
         if (stoneTimer >= OBSTACLE_RELOCATE_SECONDS) {
             stoneTimer = 0f;
             wall.reset(randomFreePosition(true));
+            for (Wall extra : extraWalls) {
+                extra.reset(randomSafePosition());
+            }
         }
 
         updateBomb(delta);
+        if (gameOver) {
+            return;
+        }
+        updateExtraBombs(delta);
         if (gameOver) {
             return;
         }
@@ -249,6 +305,9 @@ public class GamePanel {
         if (movingStoneTimer >= MOVING_OBSTACLE_RELOCATE_SECONDS) {
             movingStoneTimer = 0f;
             relocateMovingStoneRandomly();
+            for (MovingObstacle stone : extraStones) {
+                relocatePatrolRandomly(stone);
+            }
         }
     }
 
@@ -267,17 +326,42 @@ public class GamePanel {
         }
     }
 
+    private void updateExtraBombs(float delta) {
+        for (ExtraBomb extra : extraBombs) {
+            if (extra.bomb.isActive()) {
+                extra.bomb.update(delta);
+                if (extra.bomb.isFuseExpired()) {
+                    detonate(extra.bomb, extra.effect, false);
+                    extra.respawnTimer = 0f;
+                }
+            } else {
+                extra.respawnTimer += delta;
+                if (extra.respawnTimer >= BOMB_RESPAWN_DELAY_SECONDS) {
+                    extra.respawnTimer = 0f;
+                    extra.bomb.reset(randomSafePosition());
+                }
+            }
+            if (gameOver) {
+                return;
+            }
+        }
+    }
+
     private void detonateBomb(boolean directContact) {
+        detonate(bomb, explosionEffect, directContact);
+        bombRespawnTimer = 0f;
+    }
+
+    private void detonate(Bomb bomb, ExplosionEffect effect, boolean directContact) {
         Position blastCenter = bomb.getPosition();
         if (blastCenter == null) {
             return;
         }
 
         bomb.onCollision(snake);
-        explosionEffect.trigger(blastCenter, bomb.getBlastRadius(), TILE_SIZE);
+        effect.trigger(blastCenter, bomb.getBlastRadius(), TILE_SIZE);
         boolean snakeHit = directContact || bomb.hitsAnySegmentInBlastRadius(snake);
         bomb.detonate();
-        bombRespawnTimer = 0f;
 
         if (snakeHit) {
             triggerExplosionGameOver();
@@ -294,7 +378,11 @@ public class GamePanel {
     }
 
     private void relocateMovingStoneRandomly() {
-        int maxAttempts = GRID_COLS * GRID_ROWS * 4;
+        relocatePatrolRandomly(movingStone);
+    }
+
+    private void relocatePatrolRandomly(MovingObstacle obstacle) {
+        int maxAttempts = gridCols * gridRows * 4;
         for (int attempt = 0; attempt < maxAttempts; attempt++) {
             boolean horizontal = MathUtils.randomBoolean();
             int minX;
@@ -306,8 +394,8 @@ public class GamePanel {
             Position t2;
 
             if (horizontal) {
-                int x0 = MathUtils.random(PLAY_MIN_X, PLAY_MAX_X - MOVING_PATROL_TILES + 1);
-                int y0 = MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y);
+                int x0 = MathUtils.random(PLAY_MIN_X, playMaxX - MOVING_PATROL_TILES + 1);
+                int y0 = MathUtils.random(PLAY_MIN_Y, playMaxY);
                 minX = x0;
                 maxX = x0 + MOVING_PATROL_TILES - 1;
                 minY = y0;
@@ -316,8 +404,8 @@ public class GamePanel {
                 t1 = new Position(x0 + 1, y0);
                 t2 = new Position(x0 + 2, y0);
             } else {
-                int x0 = MathUtils.random(PLAY_MIN_X, PLAY_MAX_X);
-                int y0 = MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y - MOVING_PATROL_TILES + 1);
+                int x0 = MathUtils.random(PLAY_MIN_X, playMaxX);
+                int y0 = MathUtils.random(PLAY_MIN_Y, playMaxY - MOVING_PATROL_TILES + 1);
                 minX = x0;
                 maxX = x0;
                 minY = y0;
@@ -335,7 +423,7 @@ public class GamePanel {
                 Direction dir = horizontal
                         ? (startFromMin ? Direction.RIGHT : Direction.LEFT)
                         : (startFromMin ? Direction.UP : Direction.DOWN);
-                movingStone.relocatePatrol(startPos, dir, minX, maxX, minY, maxY);
+                obstacle.relocatePatrol(startPos, dir, minX, maxX, minY, maxY);
                 return;
             }
         }
@@ -343,13 +431,13 @@ public class GamePanel {
         Position fallback = randomFreePosition(true);
         boolean horizontal = MathUtils.randomBoolean();
         if (horizontal) {
-            int minX = Math.min(fallback.x(), PLAY_MAX_X - MOVING_PATROL_TILES + 1);
+            int minX = Math.min(fallback.x(), playMaxX - MOVING_PATROL_TILES + 1);
             Direction dir = fallback.x() == minX ? Direction.RIGHT : Direction.LEFT;
-            movingStone.relocatePatrol(fallback, dir, minX, minX + MOVING_PATROL_TILES - 1, fallback.y(), fallback.y());
+            obstacle.relocatePatrol(fallback, dir, minX, minX + MOVING_PATROL_TILES - 1, fallback.y(), fallback.y());
         } else {
-            int minY = Math.min(fallback.y(), PLAY_MAX_Y - MOVING_PATROL_TILES + 1);
+            int minY = Math.min(fallback.y(), playMaxY - MOVING_PATROL_TILES + 1);
             Direction dir = fallback.y() == minY ? Direction.UP : Direction.DOWN;
-            movingStone.relocatePatrol(fallback, dir, fallback.x(), fallback.x(), minY, minY + MOVING_PATROL_TILES - 1);
+            obstacle.relocatePatrol(fallback, dir, fallback.x(), fallback.x(), minY, minY + MOVING_PATROL_TILES - 1);
         }
     }
 
@@ -381,7 +469,7 @@ public class GamePanel {
         }
 
         // Mundurkan seluruh tubuh ular 1 kotak menjauhi obstacle/dinding
-        snake.stepBack(PLAY_MIN_X, PLAY_MAX_X, PLAY_MIN_Y, PLAY_MAX_Y);
+        snake.stepBack(PLAY_MIN_X, playMaxX, PLAY_MIN_Y, playMaxY);
         bounceTimer = BOUNCE_DURATION;
         dizzyEffect.trigger();
         gameOverDelayTimer = CRASH_GAME_OVER_DELAY;
@@ -393,8 +481,8 @@ public class GamePanel {
         AudioManager audio = AudioManager.getInstance();
 
         // 1. Cek batas arena (dinding)
-        if (head.x() < PLAY_MIN_X || head.x() > PLAY_MAX_X
-            || head.y() < PLAY_MIN_Y || head.y() > PLAY_MAX_Y) {
+        if (head.x() < PLAY_MIN_X || head.x() > playMaxX
+            || head.y() < PLAY_MIN_Y || head.y() > playMaxY) {
             audio.playHitStone();
             triggerCrash(true);
             return;
@@ -433,10 +521,36 @@ public class GamePanel {
             return;
         }
 
+        // Rintangan tambahan stage 2
+        for (Wall extra : extraWalls) {
+            if (extra.hitsSnake(snake)) {
+                stoneTimer = 0f;
+                extra.onCollision(snake);
+                triggerCrash(true);
+                return;
+            }
+        }
+        for (MovingObstacle stone : extraStones) {
+            if (stone.hitsSnake(snake)) {
+                movingStoneTimer = 0f;
+                stone.onCollision(snake);
+                triggerCrash(true);
+                return;
+            }
+        }
+
         // 5. Tabrak Bom (langsung meledak tanpa ular memantul mundur)
         if (bomb.hitsSnake(snake)) {
             detonateBomb(true);
             return;
+        }
+
+        for (ExtraBomb extra : extraBombs) {
+            if (extra.bomb.hitsSnake(snake)) {
+                detonate(extra.bomb, extra.effect, true);
+                extra.respawnTimer = 0f;
+                return;
+            }
         }
 
         // 6-8. Power-Up: Boost, Shrink, Slow
@@ -466,19 +580,19 @@ public class GamePanel {
     }
 
     private Position randomFreePosition(boolean avoidFrontOfHead) {
-        int maxAttempts = GRID_COLS * GRID_ROWS * 4;
+        int maxAttempts = gridCols * gridRows * 4;
         Position candidate = null;
         for (int attempt = 0; attempt < maxAttempts; attempt++) {
             candidate = new Position(
-                MathUtils.random(PLAY_MIN_X, PLAY_MAX_X),
-                MathUtils.random(PLAY_MIN_Y, PLAY_MAX_Y)
+                MathUtils.random(PLAY_MIN_X, playMaxX),
+                MathUtils.random(PLAY_MIN_Y, playMaxY)
             );
             if (!isPositionBlocked(candidate, avoidFrontOfHead)) {
                 return candidate;
             }
         }
-        for (int x = PLAY_MIN_X; x <= PLAY_MAX_X; x++) {
-            for (int y = PLAY_MIN_Y; y <= PLAY_MAX_Y; y++) {
+        for (int x = PLAY_MIN_X; x <= playMaxX; x++) {
+            for (int y = PLAY_MIN_Y; y <= playMaxY; y++) {
                 Position fallback = new Position(x, y);
                 if (!isPositionBlocked(fallback, false)) {
                     return fallback;
@@ -507,6 +621,21 @@ public class GamePanel {
                 return true;
             }
         }
+        for (Wall extra : extraWalls) {
+            if (candidate.equals(extra.getPosition())) {
+                return true;
+            }
+        }
+        for (MovingObstacle stone : extraStones) {
+            if (candidate.equals(stone.getPosition())) {
+                return true;
+            }
+        }
+        for (ExtraBomb extra : extraBombs) {
+            if (extra.bomb.isActive() && candidate.equals(extra.bomb.getPosition())) {
+                return true;
+            }
+        }
         if (avoidFrontOfHead) {
             Position head = snake.getHead();
             Direction dir = snake.getDirection();
@@ -525,6 +654,89 @@ public class GamePanel {
         return false;
     }
 
+    private void startStage2() {
+        stage = 2;
+        gridCols = STAGE2_COLS;
+        gridRows = STAGE2_ROWS;
+        playMaxX = gridCols - 2;
+        playMaxY = gridRows - 2;
+        zoomTimer = STAGE2_ZOOM_SECONDS;
+        moveTimer = 0f;
+
+        if (tiledMap != null) {
+            stage2Map = buildBigMap(tiledMap, gridCols, gridRows);
+        }
+
+        movingStone.setMoveInterval(STAGE2_STONE_INTERVAL);
+        for (int i = 0; i < STAGE2_EXTRA_WALLS; i++) {
+            extraWalls.add(new Wall(randomSafePosition()));
+        }
+        for (int i = 0; i < STAGE2_EXTRA_MOVING_STONES; i++) {
+            MovingObstacle stone = new MovingObstacle(randomSafePosition(), Direction.RIGHT, STAGE2_STONE_INTERVAL);
+            relocatePatrolRandomly(stone);
+            extraStones.add(stone);
+        }
+        for (int i = 0; i < STAGE2_EXTRA_BOMBS; i++) {
+            ExtraBomb extra = new ExtraBomb();
+            extra.bomb.setActive(false);
+            // Muncul belakangan supaya tidak meledak barengan dengan bom pertama
+            extra.respawnTimer = BOMB_RESPAWN_DELAY_SECONDS - STAGE2_BOMB_OFFSET_SECONDS * (i + 1);
+            extraBombs.add(extra);
+        }
+    }
+
+    // Posisi kosong yang tidak terlalu dekat kepala ular, supaya rintangan baru tidak muncul mendadak
+    private Position randomSafePosition() {
+        Position head = snake.getHead();
+        Position candidate = randomFreePosition(true);
+        for (int attempt = 0; attempt < 20; attempt++) {
+            int distance = Math.abs(candidate.x() - head.x()) + Math.abs(candidate.y() - head.y());
+            if (distance >= STAGE2_SAFE_DISTANCE) {
+                break;
+            }
+            candidate = randomFreePosition(true);
+        }
+        return candidate;
+    }
+
+    // Membuat map besar dari arena.tmx: tepi tetap jadi tepi, bagian dalam diulang
+    private TiledMap buildBigMap(TiledMap source, int cols, int rows) {
+        TiledMap big = new TiledMap();
+        for (MapLayer layer : source.getLayers()) {
+            if (!layer.isVisible() || !(layer instanceof TiledMapTileLayer)) {
+                continue;
+            }
+            TiledMapTileLayer from = (TiledMapTileLayer) layer;
+            TiledMapTileLayer to = new TiledMapTileLayer(
+                cols, rows, (int) from.getTileWidth(), (int) from.getTileHeight());
+            for (int x = 0; x < cols; x++) {
+                for (int y = 0; y < rows; y++) {
+                    to.setCell(x, y, from.getCell(
+                        sourceIndex(x, cols, from.getWidth()),
+                        sourceIndex(y, rows, from.getHeight())));
+                }
+            }
+            big.getLayers().add(to);
+        }
+        return big;
+    }
+
+    private int sourceIndex(int index, int size, int sourceSize) {
+        if (index == 0) return 0;
+        if (index == size - 1) return sourceSize - 1;
+        return 1 + (index - 1) % (sourceSize - 2);
+    }
+
+    // Skala gambar arena: 1 di stage 1, mengecil halus sampai pas layar di stage 2
+    private float getArenaScale() {
+        if (stage == 1) {
+            return 1f;
+        }
+        float t = 1f - zoomTimer / STAGE2_ZOOM_SECONDS;
+        float eased = t * t * (3f - 2f * t);
+        return MathUtils.lerp(1f, (float) STAGE1_COLS / STAGE2_COLS, eased);
+    }
+
     public void render() {
         render(null);
     }
@@ -533,20 +745,26 @@ public class GamePanel {
         Gdx.gl.glClearColor(0.08f, 0.09f, 0.08f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
+        float arenaScale = getArenaScale();
         if (camera != null) {
-            shapeRenderer.setProjectionMatrix(camera.combined);
-            batch.setProjectionMatrix(camera.combined);
+            Matrix4 arenaMatrix = camera.combined.cpy().scale(arenaScale, arenaScale, 1f);
+            shapeRenderer.setProjectionMatrix(arenaMatrix);
+            batch.setProjectionMatrix(arenaMatrix);
         }
 
         float shakeX = explosionEffect.getShakeOffset(4f) + dizzyEffect.getShakeOffset(3f);
         float shakeY = explosionEffect.getShakeOffset(4f) + dizzyEffect.getShakeOffset(3f);
+        for (ExtraBomb extra : extraBombs) {
+            shakeX += extra.effect.getShakeOffset(4f);
+            shakeY += extra.effect.getShakeOffset(4f);
+        }
         float renderOriginX = OFFSET_X + shakeX;
         float renderOriginY = OFFSET_Y + shakeY;
 
         float arenaX = renderOriginX;
         float arenaY = renderOriginY;
-        float arenaWidth = GRID_COLS * TILE_SIZE;
-        float arenaHeight = GRID_ROWS * TILE_SIZE;
+        float arenaWidth = gridCols * TILE_SIZE;
+        float arenaHeight = gridRows * TILE_SIZE;
         float borderWidth = 4f;
 
         // Render Tiled Map jika tersedia
@@ -558,13 +776,15 @@ public class GamePanel {
             shapeRenderer.end();
 
             // Pasang kamera & geser ke posisi arena
-            mapRenderer.setView(camera);
-            Matrix4 mapMatrix = camera.combined.cpy().translate(renderOriginX, renderOriginY, 0);
-            mapRenderer.getBatch().setProjectionMatrix(mapMatrix);
+            Matrix4 mapMatrix = camera.combined.cpy()
+                .scale(arenaScale, arenaScale, 1f)
+                .translate(renderOriginX, renderOriginY, 0);
+            mapRenderer.setView(mapMatrix, 0f, 0f, arenaWidth, arenaHeight);
 
             // Render layer Tiled Map
             mapRenderer.getBatch().begin();
-            for (MapLayer layer : tiledMap.getLayers()) {
+            TiledMap activeMap = stage2Map != null ? stage2Map : tiledMap;
+            for (MapLayer layer : activeMap.getLayers()) {
                 if (layer.isVisible() && layer instanceof TiledMapTileLayer) {
                     mapRenderer.renderTileLayer((TiledMapTileLayer) layer);
                 }
@@ -586,7 +806,10 @@ public class GamePanel {
         }
 
         // Render area bahaya 3x3 di sekitar bom aktif
-        renderBombDangerZone(renderOriginX, renderOriginY);
+        renderBombDangerZone(bomb, renderOriginX, renderOriginY);
+        for (ExtraBomb extra : extraBombs) {
+            renderBombDangerZone(extra.bomb, renderOriginX, renderOriginY);
+        }
 
         AssetManager assets = AssetManager.getInstance();
 
@@ -601,8 +824,19 @@ public class GamePanel {
         if (movingStone.isActive()) {
             drawElement(assets.getTexture("stone"), movingStone.getPosition(), renderOriginX, renderOriginY);
         }
+        for (Wall extra : extraWalls) {
+            drawElement(assets.getTexture("stone"), extra.getPosition(), renderOriginX, renderOriginY);
+        }
+        for (MovingObstacle stone : extraStones) {
+            drawElement(assets.getTexture("stone"), stone.getPosition(), renderOriginX, renderOriginY);
+        }
         if (bomb.isActive()) {
-            drawBomb(batch, assets.getTexture("bomb"), renderOriginX, renderOriginY);
+            drawBomb(batch, bomb, assets.getTexture("bomb"), renderOriginX, renderOriginY);
+        }
+        for (ExtraBomb extra : extraBombs) {
+            if (extra.bomb.isActive()) {
+                drawBomb(batch, extra.bomb, assets.getTexture("bomb"), renderOriginX, renderOriginY);
+            }
         }
         for (TimedPowerUp powerUp : powerUps) {
             if (powerUp.active) {
@@ -616,8 +850,14 @@ public class GamePanel {
 
         // Render bar & angka hitung mundur bom 5 detik
         if (bomb.isActive()) {
-            renderBombFuseBar(renderOriginX, renderOriginY);
-            renderBombCountdownText(renderOriginX, renderOriginY);
+            renderBombFuseBar(bomb, renderOriginX, renderOriginY);
+            renderBombCountdownText(bomb, renderOriginX, renderOriginY);
+        }
+        for (ExtraBomb extra : extraBombs) {
+            if (extra.bomb.isActive()) {
+                renderBombFuseBar(extra.bomb, renderOriginX, renderOriginY);
+                renderBombCountdownText(extra.bomb, renderOriginX, renderOriginY);
+            }
         }
 
         // Render efek percikan & teks "+10" saat makan apel
@@ -633,13 +873,25 @@ public class GamePanel {
             renderOriginY,
             TILE_SIZE,
             PLAY_MIN_X,
-            PLAY_MAX_X,
+            playMaxX,
             PLAY_MIN_Y,
-            PLAY_MAX_Y
+            playMaxY
         );
+        for (ExtraBomb extra : extraBombs) {
+            extra.effect.render(
+                shapeRenderer,
+                renderOriginX,
+                renderOriginY,
+                TILE_SIZE,
+                PLAY_MIN_X,
+                playMaxX,
+                PLAY_MIN_Y,
+                playMaxY
+            );
+        }
     }
 
-    private void renderBombDangerZone(float originX, float originY) {
+    private void renderBombDangerZone(Bomb bomb, float originX, float originY) {
         Position bombPos = bomb.getPosition();
         if (!bomb.isActive() || bombPos == null) {
             return;
@@ -663,9 +915,9 @@ public class GamePanel {
 
         int radius = bomb.getBlastRadius();
         int bx0 = Math.max(PLAY_MIN_X, bombPos.x() - radius);
-        int bx1 = Math.min(PLAY_MAX_X, bombPos.x() + radius);
+        int bx1 = Math.min(playMaxX, bombPos.x() + radius);
         int by0 = Math.max(PLAY_MIN_Y, bombPos.y() - radius);
-        int by1 = Math.min(PLAY_MAX_Y, bombPos.y() + radius);
+        int by1 = Math.min(playMaxY, bombPos.y() + radius);
         if (bx0 > bx1 || by0 > by1) {
             return;
         }
@@ -700,7 +952,7 @@ public class GamePanel {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
-    private void drawBomb(SpriteBatch batch, Texture bombTex, float originX, float originY) {
+    private void drawBomb(SpriteBatch batch, Bomb bomb, Texture bombTex, float originX, float originY) {
         Position pos = bomb.getPosition();
         if (pos == null) {
             return;
@@ -738,7 +990,7 @@ public class GamePanel {
         batch.setColor(Color.WHITE);
     }
 
-    private void renderBombFuseBar(float originX, float originY) {
+    private void renderBombFuseBar(Bomb bomb, float originX, float originY) {
         Position pos = bomb.getPosition();
         if (pos == null) {
             return;
@@ -767,7 +1019,7 @@ public class GamePanel {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
-    private void renderBombCountdownText(float originX, float originY) {
+    private void renderBombCountdownText(Bomb bomb, float originX, float originY) {
         Position pos = bomb.getPosition();
         if (pos == null || countdownFont == null) {
             return;
@@ -1124,7 +1376,7 @@ public class GamePanel {
 
         float headCenterX = originX + (headTileX + 0.5f) * TILE_SIZE;
         float headCenterY = originY + (headTileY + 0.5f) * TILE_SIZE;
-        dizzyEffect.render(shapeRenderer, headCenterX, headCenterY, originY + GRID_ROWS * TILE_SIZE);
+        dizzyEffect.render(shapeRenderer, headCenterX, headCenterY, originY + gridRows * TILE_SIZE);
     }
 
     public boolean isExplosionActive() {
@@ -1132,11 +1384,20 @@ public class GamePanel {
     }
 
     public boolean isGameOverDelayActive() {
+        for (ExtraBomb extra : extraBombs) {
+            if (extra.effect.isActive()) {
+                return true;
+            }
+        }
         return explosionEffect.isActive() || gameOverDelayTimer > 0f;
     }
 
     public boolean isGameOver() {
         return gameOver;
+    }
+
+    public int getStage() {
+        return stage;
     }
 
     public int getScore() {

@@ -541,7 +541,7 @@ public class Main extends ApplicationAdapter {
         font.draw(batch, "Player: " + playerName + "   |   Best: " + highScore, 16, 498);
         font.getData().setScale(0.26f);
         font.setColor(UiStyle.TEXT_GOLD);
-        font.draw(batch, "Score: " + gamePanel.getScore(), 16, 473);
+        font.draw(batch, "Score: " + gamePanel.getScore() + "   |   Stage " + gamePanel.getStage(), 16, 473);
 
         UiStyle.drawButtonLabel(batch, font, "PAUSE", hudPauseBtn, 0.20f, hoverPause, true);
         UiStyle.drawButtonLabel(batch, font, isMuted ? "UNMUTE" : "MUTE", hudMuteBtn, 0.19f, hoverMute, true);
