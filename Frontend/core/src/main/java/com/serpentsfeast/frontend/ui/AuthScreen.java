@@ -40,6 +40,7 @@ public class AuthScreen {
     private final ShapeRenderer shapeRenderer;
 
     // Area tombol, input, & slider audio (koordinat virtual 640 x 512)
+    private final Rectangle guideBtnRect = new Rectangle(536, 448, 44, 34);
     private final Rectangle loginTabRect = new Rectangle(64, 404, 250, 32);
     private final Rectangle registerTabRect = new Rectangle(326, 404, 250, 32);
     private final Rectangle usernameRect = new Rectangle(60, 340, 520, 34);
@@ -70,6 +71,7 @@ public class AuthScreen {
 
     private final Vector2 touchPoint = new Vector2();
     private final Vector2 hoverPoint = new Vector2();
+    private final GuideOverlay guideOverlay = new GuideOverlay();
     private final InputAdapter inputProcessor;
 
     public AuthScreen(BackendFacade backend, Viewport viewport, AuthSuccessListener listener) {
@@ -89,6 +91,7 @@ public class AuthScreen {
         submitting = false;
         draggingBgm = false;
         draggingSfx = false;
+        guideOverlay.close();
         focusUsername = true;
         registerMode = false;
         statusMessage = "Anda telah logout. Silakan login kembali atau buat akun baru.";
@@ -106,6 +109,16 @@ public class AuthScreen {
                 viewport.unproject(touchPoint);
                 float x = touchPoint.x;
                 float y = touchPoint.y;
+
+                if (guideOverlay.isOpen()) {
+                    return guideOverlay.handleClick(x, y);
+                }
+                if (guideBtnRect.contains(x, y)) {
+                    draggingBgm = false;
+                    draggingSfx = false;
+                    guideOverlay.open();
+                    return true;
+                }
 
                 if (loginTabRect.contains(x, y)) {
                     setRegisterMode(false);
@@ -182,6 +195,12 @@ public class AuthScreen {
 
             @Override
             public boolean keyDown(int keycode) {
+                if (guideOverlay.isOpen()) {
+                    if (keycode == Input.Keys.ESCAPE) {
+                        guideOverlay.close();
+                    }
+                    return true;
+                }
                 if (keycode == Input.Keys.BACKSPACE) {
                     deleteLastChar();
                     return true;
@@ -191,7 +210,7 @@ public class AuthScreen {
 
             @Override
             public boolean keyTyped(char character) {
-                if (submitting) return true;
+                if (guideOverlay.isOpen() || submitting) return true;
                 if (character == '\r' || character == '\n' || character == '\t' || character == '\b') {
                     return true;
                 }
@@ -401,20 +420,24 @@ public class AuthScreen {
         float hx = hoverPoint.x;
         float hy = hoverPoint.y;
 
-        boolean hoverLogin = loginTabRect.contains(hx, hy);
-        boolean hoverRegister = registerTabRect.contains(hx, hy);
-        boolean hoverUser = usernameRect.contains(hx, hy);
-        boolean hoverPass = passwordRect.contains(hx, hy);
-        boolean hoverToggle = toggleMaskRect.contains(hx, hy);
-        boolean hoverSubmit = submitRect.contains(hx, hy);
-        boolean hoverExit = exitRect.contains(hx, hy);
-        boolean hoverBgm = !registerMode && UiStyle.isSliderHit(bgmSliderRect, hx, hy);
-        boolean hoverSfx = !registerMode && UiStyle.isSliderHit(sfxSliderRect, hx, hy);
-        boolean hoverMute = !registerMode && audioMuteRect.contains(hx, hy);
+        boolean guideOpen = guideOverlay.isOpen();
+        boolean hoverGuide = !guideOpen && guideBtnRect.contains(hx, hy);
+        boolean hoverLogin = !guideOpen && loginTabRect.contains(hx, hy);
+        boolean hoverRegister = !guideOpen && registerTabRect.contains(hx, hy);
+        boolean hoverUser = !guideOpen && usernameRect.contains(hx, hy);
+        boolean hoverPass = !guideOpen && passwordRect.contains(hx, hy);
+        boolean hoverToggle = !guideOpen && toggleMaskRect.contains(hx, hy);
+        boolean hoverSubmit = !guideOpen && submitRect.contains(hx, hy);
+        boolean hoverExit = !guideOpen && exitRect.contains(hx, hy);
+        boolean hoverBgm = !guideOpen && !registerMode && UiStyle.isSliderHit(bgmSliderRect, hx, hy);
+        boolean hoverSfx = !guideOpen && !registerMode && UiStyle.isSliderHit(sfxSliderRect, hx, hy);
+        boolean hoverMute = !guideOpen && !registerMode && audioMuteRect.contains(hx, hy);
 
-        boolean hoverAny = hoverLogin || hoverRegister || hoverUser || hoverPass || hoverToggle
-                || hoverSubmit || hoverExit || hoverBgm || hoverSfx || hoverMute
-                || draggingBgm || draggingSfx;
+        boolean hoverAny = guideOpen
+                ? guideOverlay.isHoveringInteractive(hx, hy)
+                : (hoverGuide || hoverLogin || hoverRegister || hoverUser || hoverPass || hoverToggle
+                    || hoverSubmit || hoverExit || hoverBgm || hoverSfx || hoverMute
+                    || draggingBgm || draggingSfx);
         setHandCursor(hoverAny);
 
         AudioManager audio = AudioManager.getInstance();
@@ -432,6 +455,13 @@ public class AuthScreen {
         // 1. Latar hutan zamrud berdimensi & kartu utama perkamen membulat
         UiStyle.drawAmbientBackdrop(shapeRenderer, 640f, 512f, animTime);
         UiStyle.drawCard(shapeRenderer, 34f, 16f, 572f, 480f, 14f);
+
+        // Tombol ikon buku Panduan Bermain di pojok kanan atas kartu
+        UiStyle.drawBookIconButton(shapeRenderer, guideBtnRect, hoverGuide);
+        if (hoverGuide) {
+            shapeRenderer.setColor(0.16f, 0.34f, 0.19f, 0.94f);
+            UiStyle.drawRoundedRect(shapeRenderer, 456f, 454f, 74f, 22f, 6f);
+        }
 
         // 2. Wadah segmented tab Login / Buat Akun Baru
         UiStyle.drawInsetPanel(shapeRenderer, 58f, 400f, 524f, 40f, 10f);
@@ -485,6 +515,13 @@ public class AuthScreen {
         batch.begin();
 
         UiStyle.drawTitle(batch, font, "SERPENT'S FEAST", 60f, 480f, 520f, 0.48f, UiStyle.TEXT_TITLE_GREEN);
+
+        if (hoverGuide) {
+            font.getData().setScale(0.18f);
+            font.setColor(Color.WHITE);
+            font.draw(batch, "Panduan", 456f, 470f, 74f, Align.center, false);
+            font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
+        }
 
         // Label Tab
         UiStyle.drawButtonLabel(batch, font, "LOGIN", loginTabRect, 0.23f, hoverLogin, true);
@@ -585,6 +622,11 @@ public class AuthScreen {
         font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
         font.setColor(Color.WHITE);
         batch.end();
+
+        // Modal Panduan Bermain (jika ikon buku diklik)
+        if (guideOpen) {
+            guideOverlay.render(camera, batch, font, hx, hy);
+        }
     }
 
     private void drawRuleLine(SpriteBatch batch, BitmapFont font, float x, float y, boolean met, String text) {
@@ -607,5 +649,6 @@ public class AuthScreen {
 
     public void dispose() {
         shapeRenderer.dispose();
+        guideOverlay.dispose();
     }
 }

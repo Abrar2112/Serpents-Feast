@@ -62,6 +62,10 @@ public class GamePanel {
     private static final float POWERUP_DURATION_SECONDS = 10f;
     private static final float POWERUP_RESPAWN_DELAY_SECONDS = 10f;
     private static final float BASE_MOVE_INTERVAL = 0.15f;
+    // Batas awal petak (45%) di mana pemain bisa langsung mengubah arah luncuran secara instan (0 ms delay)
+    private static final float INSTANT_REDIRECT_WINDOW = 0.45f;
+    // Ambang batas turn-snap (68% petak) agar belokan yang diantrekan langsung dieksekusi di ujung petak
+    private static final float TURN_SNAP_THRESHOLD = 0.68f;
     private static final float POWERUP_EFFECT_DURATION_SECONDS = 10f;
     // Penambahan kecepatan awal (+65% kecepatan normal), memudar linear selama 10 detik
     private static final float BOOST_SPEED_BONUS = 0.65f;
@@ -1134,13 +1138,10 @@ public class GamePanel {
             return;
         }
 
-        boolean canGlide = bounceFromBody.isEmpty()
-                && size >= 2
-                && !previousBody.isEmpty()
-                && !previousBody.get(0).equals(segments.get(0));
+        boolean canGlide = !gameOver && zoomTimer <= 0f && bounceFromBody.isEmpty() && size >= 2;
         if (canGlide) {
             float moveAlpha = MathUtils.clamp(moveTimer / moveInterval, 0f, 1f);
-            renderGlidingSnake(batch, segments, moveAlpha, headTex, bodyTex, cornerCwTex, cornerCcwTex, tailTex, originX, originY);
+            renderForwardGlidingSnake(batch, segments, moveAlpha, headTex, bodyTex, cornerCwTex, cornerCcwTex, tailTex, originX, originY);
             batch.setColor(Color.WHITE);
             return;
         }
@@ -1187,29 +1188,28 @@ public class GamePanel {
                 float drawY = originY + MathUtils.lerp(from.y(), to.y(), eased) * TILE_SIZE;
                 shapeRenderer.rect(drawX, drawY, TILE_SIZE, TILE_SIZE);
             }
-        } else if (bounceFromBody.isEmpty() && size >= 2 && !previousBody.isEmpty() && !previousBody.get(0).equals(segments.get(0))) {
+        } else if (!gameOver && zoomTimer <= 0f && bounceFromBody.isEmpty() && size >= 2) {
             float alpha = MathUtils.clamp(moveTimer / moveInterval, 0f, 1f);
-            boolean tailMoved = previousBody.size() >= size && !previousBody.get(size - 1).equals(segments.get(size - 1));
-            Position oldTail = tailMoved ? previousBody.get(size - 1) : segments.get(size - 1);
+            Position head = segments.get(0);
+            Position nextHead = head.move(snake.getActiveDirection());
+            boolean tailMoved = !snake.willGrowNext();
+            Position oldTail = segments.get(size - 1);
 
-            for (int i = 1; i < size - 1; i++) {
+            for (int i = 0; i < size - 1; i++) {
                 Position seg = segments.get(i);
                 shapeRenderer.rect(originX + seg.x() * TILE_SIZE, originY + seg.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
             }
             if (tailMoved) {
-                Position toTail = segments.get(size - 1);
-                if (size > 2) {
-                    shapeRenderer.rect(originX + toTail.x() * TILE_SIZE, originY + toTail.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-                }
+                Position toTail = segments.get(size - 2);
                 float tailX = originX + MathUtils.lerp(oldTail.x(), toTail.x(), alpha) * TILE_SIZE;
                 float tailY = originY + MathUtils.lerp(oldTail.y(), toTail.y(), alpha) * TILE_SIZE;
                 shapeRenderer.rect(tailX, tailY, TILE_SIZE, TILE_SIZE);
             } else {
-                Position tail = segments.get(size - 1);
-                shapeRenderer.rect(originX + tail.x() * TILE_SIZE, originY + tail.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                shapeRenderer.rect(originX + oldTail.x() * TILE_SIZE, originY + oldTail.y() * TILE_SIZE, TILE_SIZE, TILE_SIZE);
             }
-            float headX = originX + MathUtils.lerp(segments.get(1).x(), segments.get(0).x(), alpha) * TILE_SIZE;
-            float headY = originY + MathUtils.lerp(segments.get(1).y(), segments.get(0).y(), alpha) * TILE_SIZE;
+            float headAlpha = isHardObstacleAhead(nextHead) ? Math.min(alpha, 0.50f) : alpha;
+            float headX = originX + MathUtils.lerp(head.x(), nextHead.x(), headAlpha) * TILE_SIZE;
+            float headY = originY + MathUtils.lerp(head.y(), nextHead.y(), headAlpha) * TILE_SIZE;
             shapeRenderer.rect(headX, headY, TILE_SIZE, TILE_SIZE);
         } else {
             for (Position segment : segments) {
@@ -1220,9 +1220,14 @@ public class GamePanel {
         batch.begin();
     }
 
-    private void renderGlidingSnake(
+    /**
+     * Forward Interpolation: ular meluncur halus dari posisi logika saat ini menuju petak tujuan berikutnya.
+     * Menghilangkan lag visual 1 petak penuh sehingga visual kepala ular 100% sinkron dengan posisi nyata
+     * dan langsung berbelok instan ketika pemain menekan tombol arah.
+     */
+    private void renderForwardGlidingSnake(
             SpriteBatch batch,
-            List<Position> segments,
+            List<Position> currentBody,
             float alpha,
             Texture headTex,
             Texture bodyTex,
@@ -1231,15 +1236,31 @@ public class GamePanel {
             Texture tailTex,
             float originX,
             float originY) {
-        int size = segments.size();
-        boolean tailMoved = previousBody.size() >= size && !previousBody.get(size - 1).equals(segments.get(size - 1));
-        Position oldTail = tailMoved ? previousBody.get(size - 1) : segments.get(size - 1);
+        int bodySize = currentBody.size();
+        Position currentHead = currentBody.get(0);
+        Direction activeDir = snake.getActiveDirection();
+        Position nextHead = currentHead.move(activeDir);
 
-        // 1. Ekor ular (meluncur halus dari posisi ekor lama ke posisi ekor baru)
-        Position toTail = segments.get(size - 1);
+        boolean tailMoved = !snake.willGrowNext();
+        Position oldTail = currentBody.get(bodySize - 1);
+
+        // Bangun daftar segmen luncuran: [nextHead, currentHead, ..., toTail]
+        List<Position> glideSegments = new ArrayList<>(bodySize + 1);
+        glideSegments.add(nextHead);
+        int copyLimit = tailMoved ? (bodySize - 1) : bodySize;
+        for (int i = 0; i < copyLimit; i++) {
+            glideSegments.add(currentBody.get(i));
+        }
+
+        int size = glideSegments.size();
+        // Cegah kepala ular menembus terlalu dalam ke dinding/batu tepat sebelum tabrakan
+        float headAlpha = isHardObstacleAhead(nextHead) ? Math.min(alpha, 0.50f) : alpha;
+
+        // 1. Ekor ular (meluncur halus dari ekor lama ke posisi ekor baru)
+        Position toTail = glideSegments.get(size - 1);
         Texture resolvedTail = tailTex != null ? tailTex : bodyTex;
         if (resolvedTail != null) {
-            float toTailAngle = getTailRotation(toTail, segments.get(size - 2));
+            float toTailAngle = getTailRotation(toTail, glideSegments.get(size - 2));
             if (tailMoved) {
                 float tailX = MathUtils.lerp(oldTail.x(), toTail.x(), alpha);
                 float tailY = MathUtils.lerp(oldTail.y(), toTail.y(), alpha);
@@ -1253,36 +1274,62 @@ public class GamePanel {
             }
         }
 
-        // 2. Segmen badan & belokan (dipotong rapi di sisi kepala/ekor agar tidak menyembul)
+        // 2. Segmen badan & belokan melengkung
         int startIndex = tailMoved ? size - 1 : size - 2;
         for (int i = startIndex; i >= 1; i--) {
-            Position current = segments.get(i);
-            Position prev = segments.get(i - 1);
-            Position next = (i < size - 1) ? segments.get(i + 1) : oldTail;
+            Position current = glideSegments.get(i);
+            Position prev = glideSegments.get(i - 1);
+            Position next = (i < size - 1) ? glideSegments.get(i + 1) : oldTail;
             boolean isNeck = (i == 1);
             boolean isTailTile = tailMoved && (i == size - 1);
             drawGlidingBodySegment(
                 batch, bodyTex, cornerCwTex, cornerCcwTex,
-                prev, current, next, isNeck, isTailTile, alpha, originX, originY
+                prev, current, next, isNeck, isTailTile, isNeck ? headAlpha : alpha, originX, originY
             );
         }
 
-        // 3. Kepala ular (meluncur halus & berputar mulus saat berbelok)
-        Position toHead = segments.get(0);
-        Position fromHead = segments.get(1);
+        // 3. Kepala ular (sinkron 0-lag & langsung berputar tajam saat berbelok)
+        Position toHead = glideSegments.get(0);
+        Position fromHead = glideSegments.get(1);
         Texture resolvedHead = headTex != null ? headTex : bodyTex;
         if (resolvedHead != null) {
-            float headX = MathUtils.lerp(fromHead.x(), toHead.x(), alpha);
-            float headY = MathUtils.lerp(fromHead.y(), toHead.y(), alpha);
-            float toHeadAngle = getHeadRotation(toHead, fromHead);
-            float fromHeadAngle = previousDirection != null ? directionToAngle(previousDirection) : toHeadAngle;
-            float turnT = MathUtils.clamp(alpha / 0.55f, 0f, 1f);
+            float headX = MathUtils.lerp(fromHead.x(), toHead.x(), headAlpha);
+            float headY = MathUtils.lerp(fromHead.y(), toHead.y(), headAlpha);
+            float toHeadAngle = directionToAngle(activeDir);
+            Direction prevDir = snake.getLastMovedDirection();
+            float fromHeadAngle = prevDir != null ? directionToAngle(prevDir) : toHeadAngle;
+            float turnT = MathUtils.clamp(headAlpha / 0.24f, 0f, 1f);
             float smoothTurn = turnT * turnT * (3f - 2f * turnT);
             float headRotation = (fromHeadAngle == toHeadAngle)
                     ? toHeadAngle
                     : MathUtils.lerpAngleDeg(fromHeadAngle, toHeadAngle, smoothTurn);
+            // Antisipasi rotasi halus saat arah berikutnya sudah diantrekan
+            if (snake.hasQueuedDirection() && turnT >= 0.80f) {
+                Direction queuedDir = snake.getNextDirection();
+                if (queuedDir != null && queuedDir != activeDir) {
+                    float anticipateT = MathUtils.clamp((alpha - 0.35f) / 0.65f, 0f, 1f) * 0.32f;
+                    headRotation = MathUtils.lerpAngleDeg(headRotation, directionToAngle(queuedDir), anticipateT);
+                }
+            }
             drawRotatedTile(batch, resolvedHead, headX, headY, headRotation, originX, originY);
         }
+    }
+
+    private boolean isHardObstacleAhead(Position nextHead) {
+        if (nextHead == null) return false;
+        if (nextHead.x() < PLAY_MIN_X || nextHead.x() > playMaxX
+                || nextHead.y() < PLAY_MIN_Y || nextHead.y() > playMaxY) {
+            return true;
+        }
+        if (wall.isActive() && nextHead.equals(wall.getPosition())) {
+            return true;
+        }
+        for (Wall extra : extraWalls) {
+            if (extra.isActive() && nextHead.equals(extra.getPosition())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void drawGlidingBodySegment(
@@ -1656,6 +1703,37 @@ public class GamePanel {
         float headCenterX = originX + (headTileX + 0.5f) * TILE_SIZE;
         float headCenterY = originY + (headTileY + 0.5f) * TILE_SIZE;
         dizzyEffect.render(shapeRenderer, headCenterX, headCenterY, originY + gridRows * TILE_SIZE);
+    }
+
+    /**
+     * Memproses permintaan belok pemain secara instan:
+     * - Jika masih di awal petak (alpha <= 45%), langsung membelokkan luncuran ular saat ini (0 ms delay).
+     * - Jika sudah melewati pertengahan petak, mengantrekan belokan untuk petak berikutnya dan langsung
+     *   melakukan turn-snap bila sudah dekat ujung petak (alpha >= 68%).
+     */
+    public boolean handleDirectionInput(Direction requested) {
+        if (requested == null || gameOver || zoomTimer > 0f || moveInterval <= 0f) {
+            return false;
+        }
+        float alpha = moveTimer / moveInterval;
+        boolean canRedirectNow = (alpha <= INSTANT_REDIRECT_WINDOW);
+        Snake.TurnResult result = snake.requestDirection(requested, canRedirectNow);
+        if (result == Snake.TurnResult.REDIRECTED) {
+            // Mulai luncuran arah baru mulus dari sekitar petak saat ini tanpa lompatan kasar
+            moveTimer = Math.min(moveTimer, moveInterval * 0.12f);
+            return true;
+        }
+        if (result == Snake.TurnResult.QUEUED) {
+            if (alpha >= TURN_SNAP_THRESHOLD && moveTimer < moveInterval) {
+                moveTimer = moveInterval;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public boolean isZooming() {
+        return zoomTimer > 0f;
     }
 
     public boolean isExplosionActive() {

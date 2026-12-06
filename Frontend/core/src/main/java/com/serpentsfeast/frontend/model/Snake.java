@@ -6,12 +6,21 @@ import java.util.Deque;
 import java.util.List;
 
 public class Snake {
+    public enum TurnResult {
+        IGNORED,
+        REDIRECTED,
+        QUEUED
+    }
+
     private static final int MAX_TAIL_HISTORY = 4;
 
     private final Deque<Position> body = new ArrayDeque<>();
     private final Deque<Position> tailHistory = new ArrayDeque<>();
     private final Deque<Direction> directionQueue = new ArrayDeque<>();
-    private Direction direction = Direction.RIGHT;
+    // lastMovedDirection: arah langkah terakhir yang sudah selesai (penentu leher agar tidak balik 180 derajat)
+    private Direction lastMovedDirection = Direction.RIGHT;
+    // activeDirection: arah luncuran aktif dari posisi kepala saat ini menuju petak berikutnya
+    private Direction activeDirection = Direction.RIGHT;
     private boolean growNext = false;
     private boolean grewOnLastMove = false;
 
@@ -21,27 +30,102 @@ public class Snake {
         body.addLast(new Position(start.x() - 2, start.y()));
     }
 
-    public void setDirection(Direction d) {
-        if (d == null) return;
-        Direction reference = directionQueue.isEmpty() ? direction : directionQueue.peekLast();
-        if (d != reference && d != reference.opposite() && directionQueue.size() < 2) {
-            directionQueue.addLast(d);
+    public boolean setDirection(Direction d) {
+        return requestDirection(d, false) != TurnResult.IGNORED;
+    }
+
+    /**
+     * Memproses input arah pemain secara responsif:
+     * - Jika canRedirectCurrentStep=true (awal petak) & arah valid terhadap leher,
+     *   langsung mengubah activeDirection secara instan (0 ms delay) tanpa menunggu 1 petak berikutnya.
+     * - Jika sudah melewati batas belok awal atau pemain melakukan kombo 2 tombol cepat,
+     *   memasukkan/mengoreksi arah pada directionQueue.
+     */
+    public TurnResult requestDirection(Direction d, boolean canRedirectCurrentStep) {
+        if (d == null) return TurnResult.IGNORED;
+
+        // 1. Belok instan di petak saat ini (sebelum ular benar-benar meninggalkan petak asal)
+        if (canRedirectCurrentStep && directionQueue.isEmpty()) {
+            if (d != activeDirection && d != lastMovedDirection.opposite()) {
+                activeDirection = d;
+                return TurnResult.REDIRECTED;
+            }
+            if (d == activeDirection) {
+                return TurnResult.IGNORED;
+            }
+            // Jika d == lastMovedDirection.opposite(), mungkin pemain sedang kombo U-turn setelah
+            // activeDirection baru saja berbelok (misal KANAN -> ATAS -> KIRI), jadi lanjut ke antrean!
         }
+
+        // 2. Antrean belokan untuk petak berikutnya (maksimal 2 langkah, mendukung koreksi cepat)
+        if (directionQueue.isEmpty()) {
+            if (d != activeDirection && d != activeDirection.opposite()) {
+                directionQueue.addLast(d);
+                return TurnResult.QUEUED;
+            }
+            return TurnResult.IGNORED;
+        }
+
+        if (directionQueue.size() == 1) {
+            Direction first = directionQueue.peekFirst();
+            if (d == first) {
+                return TurnResult.IGNORED;
+            }
+            // Koreksi cepat sebelum belokan antrean ke-1 dieksekusi
+            if (d == first.opposite() && d != activeDirection && d != activeDirection.opposite()) {
+                directionQueue.pollFirst();
+                directionQueue.addLast(d);
+                return TurnResult.QUEUED;
+            }
+            // Buffer kombo 2 langkah
+            if (d != first.opposite()) {
+                directionQueue.addLast(d);
+                return TurnResult.QUEUED;
+            }
+            return TurnResult.IGNORED;
+        }
+
+        // Antrean penuh (2 langkah): izinkan koreksi arah langkah ke-2
+        Direction first = directionQueue.peekFirst();
+        Direction second = directionQueue.peekLast();
+        if (d != second && d != first && d != first.opposite()) {
+            directionQueue.pollLast();
+            directionQueue.addLast(d);
+            return TurnResult.QUEUED;
+        }
+        return TurnResult.IGNORED;
+    }
+
+    public boolean hasQueuedDirection() {
+        return !directionQueue.isEmpty();
+    }
+
+    public boolean willGrowNext() {
+        return growNext;
     }
 
     public Direction getDirection() {
-        return direction;
+        return activeDirection;
+    }
+
+    public Direction getActiveDirection() {
+        return activeDirection;
+    }
+
+    public Direction getLastMovedDirection() {
+        return lastMovedDirection;
     }
 
     public Direction getNextDirection() {
-        return directionQueue.isEmpty() ? direction : directionQueue.peekFirst();
+        return directionQueue.isEmpty() ? activeDirection : directionQueue.peekFirst();
     }
 
     public void move() {
+        body.addFirst(getHead().move(activeDirection));
+        lastMovedDirection = activeDirection;
         if (!directionQueue.isEmpty()) {
-            direction = directionQueue.pollFirst();
+            activeDirection = directionQueue.pollFirst();
         }
-        body.addFirst(getHead().move(direction));
         if (growNext) {
             growNext = false;
             grewOnLastMove = true;
@@ -65,6 +149,17 @@ public class Snake {
             growNext = true;
         } else if (!tailHistory.isEmpty()) {
             body.addLast(tailHistory.removeFirst());
+        }
+        if (body.size() >= 2) {
+            List<Position> segs = getBodyList();
+            Position h = segs.get(0);
+            Position neck = segs.get(1);
+            int dx = h.x() - neck.x();
+            int dy = h.y() - neck.y();
+            if (dx > 0) lastMovedDirection = Direction.RIGHT;
+            else if (dx < 0) lastMovedDirection = Direction.LEFT;
+            else if (dy > 0) lastMovedDirection = Direction.UP;
+            else if (dy < 0) lastMovedDirection = Direction.DOWN;
         }
     }
 

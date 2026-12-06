@@ -285,4 +285,111 @@ public final class UiStyle {
         font.getData().setScale(DEFAULT_FONT_SCALE);
         font.setColor(Color.WHITE);
     }
+
+    /**
+     * Tombol ikon buku terbuka (Panduan Bermain) dengan sampul kulit, dua halaman krem,
+     * garis tulisan kecil, dan pita pembatas merah.
+     */
+    public static void drawBookIconButton(ShapeRenderer sr, Rectangle rect, boolean hovered) {
+        drawButton(sr, rect, 0.72f, 0.54f, 0.22f, hovered, true);
+
+        float liftY = hovered ? 1.2f : 0f;
+        float cx = rect.x + rect.width * 0.5f;
+        float cy = rect.y + liftY + rect.height * 0.5f + 1.5f;
+
+        // Sampul buku cokelat tua di belakang halaman
+        sr.setColor(0.24f, 0.13f, 0.06f, 1f);
+        drawRoundedRect(sr, cx - 14f, cy - 9f, 28f, 17f, 2.5f);
+
+        // Pita pembatas buku merah mencuat halus di bagian bawah kanan
+        sr.setColor(0.80f, 0.20f, 0.16f, 1f);
+        sr.rect(cx + 3f, cy - 11.5f, 3.2f, 5.5f);
+
+        // Halaman kiri (krem terang) & halaman kanan (krem hangat)
+        sr.setColor(0.99f, 0.96f, 0.87f, 1f);
+        drawRoundedRect(sr, cx - 12f, cy - 7f, 11.2f, 14.5f, 1.5f);
+        sr.setColor(0.94f, 0.89f, 0.76f, 1f);
+        drawRoundedRect(sr, cx + 0.8f, cy - 7f, 11.2f, 14.5f, 1.5f);
+
+        // Lipatan tengah (punggung buku)
+        sr.setColor(0.32f, 0.20f, 0.10f, 0.95f);
+        sr.rect(cx - 0.8f, cy - 7.5f, 1.6f, 15.2f);
+
+        // Garis-garis teks kecil pada kedua halaman buku
+        sr.setColor(0.46f, 0.36f, 0.22f, 0.85f);
+        sr.rect(cx - 10f, cy + 3.5f, 7.2f, 1.5f);
+        sr.rect(cx - 10f, cy + 0.2f, 7.2f, 1.5f);
+        sr.rect(cx - 10f, cy - 3.1f, 5.4f, 1.5f);
+
+        sr.rect(cx + 2.8f, cy + 3.5f, 7.2f, 1.5f);
+        sr.rect(cx + 2.8f, cy + 0.2f, 7.2f, 1.5f);
+        sr.rect(cx + 2.8f, cy - 3.1f, 5.6f, 1.5f);
+    }
+
+    /**
+     * Menggambar lencana tombol keyboard (keycap 3D) seperti tampilan panduan kontrol modern.
+     */
+    public static void drawKeycap(ShapeRenderer sr, float cx, float cy, float w, float h) {
+        float x = cx - w * 0.5f;
+        float y = cy - h * 0.5f;
+        float radius = 5f;
+
+        // Outline gelap + bevel bawah keycap
+        sr.setColor(0.18f, 0.12f, 0.07f, 1f);
+        drawRoundedRect(sr, x - 1.2f, y - 1.2f, w + 2.4f, h + 2.4f, radius + 1f);
+        sr.setColor(0.70f, 0.61f, 0.45f, 1f);
+        drawRoundedRect(sr, x, y, w, h, radius);
+
+        // Permukaan atas keycap terang
+        sr.setColor(0.98f, 0.95f, 0.87f, 1f);
+        drawRoundedRect(sr, x + 0.5f, y + 2.6f, w - 1f, Math.max(4f, h - 2.8f), Math.max(2f, radius - 1f));
+    }
+
+    /**
+     * Menggambar ikon panah vektor tajam di dalam keycap (0=Atas, 1=Bawah, 2=Kiri, 3=Kanan).
+     */
+    public static void drawArrowIcon(ShapeRenderer sr, float cx, float cy, float size, int dir) {
+        sr.setColor(0.18f, 0.42f, 0.18f, 1f);
+        float half = size * 0.5f;
+        switch (dir) {
+            case 0: // ATAS
+                sr.triangle(cx, cy + half, cx - half, cy - half + 1f, cx + half, cy - half + 1f);
+                break;
+            case 1: // BAWAH
+                sr.triangle(cx, cy - half, cx - half, cy + half - 1f, cx + half, cy + half - 1f);
+                break;
+            case 2: // KIRI
+                sr.triangle(cx - half, cy, cx + half - 1f, cy + half, cx + half - 1f, cy - half);
+                break;
+            case 3: // KANAN
+            default:
+                sr.triangle(cx + half, cy, cx - half + 1f, cy + half, cx - half + 1f, cy - half);
+                break;
+        }
+    }
+
+    /**
+     * Menggambar ikon mouse kecil dengan highlight tombol klik kiri.
+     */
+    public static void drawMouseIcon(ShapeRenderer sr, float cx, float cy) {
+        float w = 13f;
+        float h = 18f;
+        float x = cx - w * 0.5f;
+        float y = cy - h * 0.5f;
+
+        // Outline mouse
+        sr.setColor(0.20f, 0.13f, 0.07f, 1f);
+        drawRoundedRect(sr, x - 1.2f, y - 1.2f, w + 2.4f, h + 2.4f, 6.5f);
+        sr.setColor(0.96f, 0.92f, 0.82f, 1f);
+        drawRoundedRect(sr, x, y, w, h, 5.5f);
+
+        // Highlight klik kiri berwarna hijau zamrud
+        sr.setColor(0.22f, 0.56f, 0.24f, 1f);
+        drawRoundedRect(sr, x + 1f, cy + 1f, w * 0.5f - 1.5f, h * 0.5f - 2f, 2.5f);
+
+        // Garis pemisah tombol mouse & roda scroll
+        sr.setColor(0.25f, 0.17f, 0.09f, 0.85f);
+        sr.rect(x + 1f, cy + 0.2f, w - 2f, 1.2f);
+        sr.rect(cx - 0.6f, cy + 0.5f, 1.2f, h * 0.5f - 1.5f);
+    }
 }
