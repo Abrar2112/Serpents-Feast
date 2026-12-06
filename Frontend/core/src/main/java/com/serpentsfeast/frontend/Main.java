@@ -4,6 +4,7 @@ import com.badlogic.gdx.Application;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Cursor;
@@ -29,6 +30,7 @@ import com.serpentsfeast.frontend.systems.AssetManager;
 import com.serpentsfeast.frontend.ui.AuthScreen;
 import com.serpentsfeast.frontend.ui.CoverScreen;
 import com.serpentsfeast.frontend.ui.GamePanel;
+import com.serpentsfeast.frontend.ui.GuideOverlay;
 import com.serpentsfeast.frontend.ui.LeaderboardOverlay;
 import com.serpentsfeast.frontend.ui.LoadingScreen;
 import com.serpentsfeast.frontend.ui.UiStyle;
@@ -64,6 +66,8 @@ public class Main extends ApplicationAdapter {
     private AuthScreen authScreen;
     private CoverScreen coverScreen;
     private LeaderboardOverlay leaderboardOverlay;
+    private GuideOverlay menuGuideOverlay;
+    private InputAdapter playInputProcessor;
     private UserSession currentSession;
     private AppScreen currentScreen = AppScreen.LOADING;
 
@@ -81,6 +85,7 @@ public class Main extends ApplicationAdapter {
     private boolean draggingPauseSfx = false;
 
     // --- Tombol & Slider Main Menu ---
+    private final Rectangle menuGuideBtn = new Rectangle(496, 426, 44, 34);
     private final Rectangle menuPlayBtn = new Rectangle(128, 326, 384, 42);
     private final Rectangle menuLeaderboardBtn = new Rectangle(128, 274, 384, 40);
     private final Rectangle menuBgmSlider = new Rectangle(216, 214, 166, 10);
@@ -125,6 +130,8 @@ public class Main extends ApplicationAdapter {
 
         backend = new BackendFacade();
         leaderboardOverlay = new LeaderboardOverlay();
+        menuGuideOverlay = new GuideOverlay();
+        playInputProcessor = createPlayInputProcessor();
         authScreen = new AuthScreen(backend, viewport, new AuthScreen.AuthSuccessListener() {
             @Override
             public void onAuthenticated(UserSession session) {
@@ -227,53 +234,68 @@ public class Main extends ApplicationAdapter {
         float my = mousePos.y;
         AudioManager audio = AudioManager.getInstance();
 
-        boolean hoverPlay = menuPlayBtn.contains(mx, my);
-        boolean hoverLb = menuLeaderboardBtn.contains(mx, my);
-        boolean hoverBgm = UiStyle.isSliderHit(menuBgmSlider, mx, my);
-        boolean hoverSfx = UiStyle.isSliderHit(menuSfxSlider, mx, my);
-        boolean hoverMute = menuMuteBtn.contains(mx, my);
-        boolean hoverLogout = menuLogoutBtn.contains(mx, my);
-        boolean hoverExit = menuExitBtn.contains(mx, my);
-        setHandCursor(hoverPlay || hoverLb || hoverBgm || hoverSfx || hoverMute || hoverLogout || hoverExit
-                || draggingMenuBgm || draggingMenuSfx);
+        boolean guideOpen = menuGuideOverlay.isOpen();
+        boolean hoverGuide = !guideOpen && menuGuideBtn.contains(mx, my);
+        boolean hoverPlay = !guideOpen && menuPlayBtn.contains(mx, my);
+        boolean hoverLb = !guideOpen && menuLeaderboardBtn.contains(mx, my);
+        boolean hoverBgm = !guideOpen && UiStyle.isSliderHit(menuBgmSlider, mx, my);
+        boolean hoverSfx = !guideOpen && UiStyle.isSliderHit(menuSfxSlider, mx, my);
+        boolean hoverMute = !guideOpen && menuMuteBtn.contains(mx, my);
+        boolean hoverLogout = !guideOpen && menuLogoutBtn.contains(mx, my);
+        boolean hoverExit = !guideOpen && menuExitBtn.contains(mx, my);
 
-        if (Gdx.input.justTouched()) {
-            if (hoverBgm) {
-                draggingMenuBgm = true;
-                audio.setBgmVolume(UiStyle.computeSliderValue(menuBgmSlider, mx));
-            } else if (hoverSfx) {
-                draggingMenuSfx = true;
-                audio.setSfxVolume(UiStyle.computeSliderValue(menuSfxSlider, mx));
-            } else if (hoverPlay) {
-                initGame();
-                audio.playBGM();
-                setHandCursor(false);
-                currentScreen = AppScreen.PLAYING;
-                return;
-            } else if (hoverLb) {
-                openStandaloneLeaderboard();
-                return;
-            } else if (hoverMute) {
-                audio.toggleMute();
-            } else if (hoverLogout) {
-                logoutToAuth();
-                return;
-            } else if (hoverExit) {
-                exitGame();
-                return;
-            }
-        } else if (Gdx.input.isTouched()) {
-            if (draggingMenuBgm) {
-                audio.setBgmVolume(UiStyle.computeSliderValue(menuBgmSlider, mx));
-            } else if (draggingMenuSfx) {
-                audio.setSfxVolume(UiStyle.computeSliderValue(menuSfxSlider, mx));
+        if (guideOpen) {
+            setHandCursor(menuGuideOverlay.isHoveringInteractive(mx, my));
+            if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+                menuGuideOverlay.close();
+            } else if (Gdx.input.justTouched()) {
+                menuGuideOverlay.handleClick(mx, my);
             }
         } else {
-            if (draggingMenuSfx) {
-                audio.playMove();
+            setHandCursor(hoverGuide || hoverPlay || hoverLb || hoverBgm || hoverSfx || hoverMute || hoverLogout || hoverExit
+                    || draggingMenuBgm || draggingMenuSfx);
+
+            if (Gdx.input.justTouched()) {
+                if (hoverGuide) {
+                    menuGuideOverlay.open();
+                } else if (hoverBgm) {
+                    draggingMenuBgm = true;
+                    audio.setBgmVolume(UiStyle.computeSliderValue(menuBgmSlider, mx));
+                } else if (hoverSfx) {
+                    draggingMenuSfx = true;
+                    audio.setSfxVolume(UiStyle.computeSliderValue(menuSfxSlider, mx));
+                } else if (hoverPlay) {
+                    initGame();
+                    audio.playBGM();
+                    setHandCursor(false);
+                    currentScreen = AppScreen.PLAYING;
+                    Gdx.input.setInputProcessor(playInputProcessor);
+                    return;
+                } else if (hoverLb) {
+                    openStandaloneLeaderboard();
+                    return;
+                } else if (hoverMute) {
+                    audio.toggleMute();
+                } else if (hoverLogout) {
+                    logoutToAuth();
+                    return;
+                } else if (hoverExit) {
+                    exitGame();
+                    return;
+                }
+            } else if (Gdx.input.isTouched()) {
+                if (draggingMenuBgm) {
+                    audio.setBgmVolume(UiStyle.computeSliderValue(menuBgmSlider, mx));
+                } else if (draggingMenuSfx) {
+                    audio.setSfxVolume(UiStyle.computeSliderValue(menuSfxSlider, mx));
+                }
+            } else {
+                if (draggingMenuSfx) {
+                    audio.playMove();
+                }
+                draggingMenuBgm = false;
+                draggingMenuSfx = false;
             }
-            draggingMenuBgm = false;
-            draggingMenuSfx = false;
         }
 
         Gdx.gl.glClearColor(0.08f, 0.21f, 0.14f, 1f);
@@ -286,6 +308,11 @@ public class Main extends ApplicationAdapter {
         shape.begin(ShapeRenderer.ShapeType.Filled);
         UiStyle.drawAmbientBackdrop(shape, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, uiAnimTime);
         UiStyle.drawCard(shape, 86f, 44f, 468f, 434f, 14f);
+        UiStyle.drawBookIconButton(shape, menuGuideBtn, hoverGuide);
+        if (hoverGuide) {
+            shape.setColor(0.16f, 0.34f, 0.19f, 0.94f);
+            UiStyle.drawRoundedRect(shape, 416f, 432f, 74f, 22f, 6f);
+        }
 
         // Pill info pemain & high score
         UiStyle.drawInsetPanel(shape, 128f, 382f, 384f, 30f, 8f);
@@ -311,6 +338,13 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         UiStyle.drawTitle(batch, font, "SERPENT'S FEAST", 0f, 456f, VIRTUAL_WIDTH, 0.48f, UiStyle.TEXT_TITLE_GREEN);
+
+        if (hoverGuide) {
+            font.getData().setScale(0.18f);
+            font.setColor(Color.WHITE);
+            font.draw(batch, "Panduan", 416f, 448f, 74f, Align.center, false);
+            font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
+        }
 
         font.getData().setScale(0.22f);
         font.setColor(UiStyle.TEXT_DARK);
@@ -340,6 +374,10 @@ public class Main extends ApplicationAdapter {
         font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
         font.setColor(Color.WHITE);
         batch.end();
+
+        if (guideOpen) {
+            menuGuideOverlay.render(camera, batch, font, mx, my);
+        }
     }
 
     private void renderPause(float mx, float my) {
@@ -376,6 +414,7 @@ public class Main extends ApplicationAdapter {
                 draggingPauseSfx = false;
                 audio.resumeBGM();
                 currentScreen = AppScreen.MENU;
+                Gdx.input.setInputProcessor(null);
                 return;
             } else if (hoverExit) {
                 exitGame();
@@ -486,14 +525,32 @@ public class Main extends ApplicationAdapter {
     }
 
     private void renderPlaying(float delta) {
+        if (Gdx.input.getInputProcessor() != playInputProcessor) {
+            Gdx.input.setInputProcessor(playInputProcessor);
+        }
         updateMousePos();
         float mx = mousePos.x;
         float my = mousePos.y;
 
-        if (!paused) {
-            if (!gamePanel.isGameOver()) {
-                handleSnakeMovementInput();
+        // Shortcut keyboard saat bermain: P untuk Pause/Lanjut, M untuk Mute/Unmute (tombol HUD tetap dipertahankan)
+        if (!gamePanel.isGameOver()) {
+            if (Gdx.input.isKeyJustPressed(Input.Keys.P)) {
+                paused = !paused;
+                draggingPauseBgm = false;
+                draggingPauseSfx = false;
+                if (paused) {
+                    AudioManager.getInstance().pauseBGM();
+                } else {
+                    AudioManager.getInstance().resumeBGM();
+                    setHandCursor(false);
+                }
             }
+            if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
+                AudioManager.getInstance().toggleMute();
+            }
+        }
+
+        if (!paused) {
             gamePanel.update(delta);
         }
 
@@ -521,6 +578,7 @@ public class Main extends ApplicationAdapter {
                     AudioManager.getInstance().toggleMute();
                 } else if (hoverMenu) {
                     currentScreen = AppScreen.MENU;
+                    Gdx.input.setInputProcessor(null);
                     return;
                 }
             }
@@ -586,6 +644,7 @@ public class Main extends ApplicationAdapter {
                             break;
                         case MENU:
                             currentScreen = AppScreen.MENU;
+                            Gdx.input.setInputProcessor(null);
                             return;
                         case EXIT:
                             exitGame();
@@ -662,22 +721,35 @@ public class Main extends ApplicationAdapter {
         }
     }
 
-    private void handleSnakeMovementInput() {
-        AudioManager audio = AudioManager.getInstance();
+    private InputAdapter createPlayInputProcessor() {
+        return new InputAdapter() {
+            @Override
+            public boolean keyDown(int keycode) {
+                if (currentScreen != AppScreen.PLAYING || paused || snake == null
+                        || gamePanel == null || gamePanel.isGameOver() || gamePanel.isZooming()) {
+                    return false;
+                }
 
-        if (Gdx.input.isKeyJustPressed(Input.Keys.W) || Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
-            snake.setDirection(Direction.UP);
-            audio.playMove();
-        } else if (Gdx.input.isKeyJustPressed(Input.Keys.S) || Gdx.input.isKeyJustPressed(Input.Keys.DOWN)) {
-            snake.setDirection(Direction.DOWN);
-            audio.playMove();
-        } else if (Gdx.input.isKeyJustPressed(Input.Keys.A) || Gdx.input.isKeyJustPressed(Input.Keys.LEFT)) {
-            snake.setDirection(Direction.LEFT);
-            audio.playMove();
-        } else if (Gdx.input.isKeyJustPressed(Input.Keys.D) || Gdx.input.isKeyJustPressed(Input.Keys.RIGHT)) {
-            snake.setDirection(Direction.RIGHT);
-            audio.playMove();
-        }
+                Direction requested = null;
+                if (keycode == Input.Keys.W || keycode == Input.Keys.UP) {
+                    requested = Direction.UP;
+                } else if (keycode == Input.Keys.S || keycode == Input.Keys.DOWN) {
+                    requested = Direction.DOWN;
+                } else if (keycode == Input.Keys.A || keycode == Input.Keys.LEFT) {
+                    requested = Direction.LEFT;
+                } else if (keycode == Input.Keys.D || keycode == Input.Keys.RIGHT) {
+                    requested = Direction.RIGHT;
+                }
+
+                if (requested != null) {
+                    if (gamePanel.handleDirectionInput(requested)) {
+                        AudioManager.getInstance().playMove();
+                    }
+                    return true;
+                }
+                return false;
+            }
+        };
     }
 
     @Override
@@ -699,6 +771,9 @@ public class Main extends ApplicationAdapter {
         }
         if (leaderboardOverlay != null) {
             leaderboardOverlay.dispose();
+        }
+        if (menuGuideOverlay != null) {
+            menuGuideOverlay.dispose();
         }
         AudioManager.getInstance().dispose();
         AssetManager.getInstance().dispose();
