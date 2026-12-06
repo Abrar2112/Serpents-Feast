@@ -37,6 +37,9 @@ public class AssetManager {
         putTexture("snake_body", "element/SnakeBody.png");
         putTexture("snake_tail", "element/SnakeTail.png");
         generateSnakeCornerTextures("element/SnakeBody.png");
+
+        // Cover Game
+        putTexture("cover", "ui/cover.png");
     }
 
     /**
