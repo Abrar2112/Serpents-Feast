@@ -15,6 +15,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Align;
@@ -126,7 +127,7 @@ public class Main extends ApplicationAdapter {
         shape = new ShapeRenderer();
 
         prefs = Gdx.app.getPreferences("serpentsfeast");
-        highScore = prefs.getInteger("highScore", 0);
+        highScore = 0;
 
         backend = new BackendFacade();
         leaderboardOverlay = new LeaderboardOverlay();
@@ -136,6 +137,7 @@ public class Main extends ApplicationAdapter {
             @Override
             public void onAuthenticated(UserSession session) {
                 currentSession = session;
+                loadHighScoreForCurrentSession();
                 currentScreen = AppScreen.MENU;
                 Gdx.input.setInputProcessor(null);
                 AudioManager.getInstance().playBGM();
@@ -562,6 +564,11 @@ public class Main extends ApplicationAdapter {
         // Render arena game (Tiled Map, ular, apel, batu, rintangan bergerak, bom, power-up)
         gamePanel.render(camera);
 
+        // Banner epik transisi Stage 2 selama animasi zoom-out berlangsung
+        if (gamePanel.isZooming() && !paused && !gamePanel.isGameOver()) {
+            renderStage2Banner(gamePanel.getZoomProgress());
+        }
+
         // Render HUD atas + tombol Pause / Mute / Menu
         boolean hudInteractive = !paused && !gamePanel.isGameOver();
         boolean hoverPause = hudInteractive && hudPauseBtn.contains(mx, my);
@@ -595,6 +602,25 @@ public class Main extends ApplicationAdapter {
         shape.rect(0, 448, VIRTUAL_WIDTH, 2.5f);
 
         boolean isMuted = AudioManager.getInstance().isMuted();
+        float boostLeft = gamePanel.getBoostRemainingSeconds();
+        float slowLeft = gamePanel.getSlowRemainingSeconds();
+        boolean hasBoost = boostLeft > 0f;
+        boolean hasSlow = slowLeft > 0f;
+
+        // Lencana indikator sisa waktu Power-Up aktif (Boost / Slow) di HUD atas
+        if (hasBoost && hasSlow) {
+            shape.setColor(0.84f, 0.56f, 0.10f, 0.95f);
+            UiStyle.drawRoundedRect(shape, 276f, 483f, 98f, 21f, 6f);
+            shape.setColor(0.16f, 0.54f, 0.78f, 0.95f);
+            UiStyle.drawRoundedRect(shape, 276f, 458f, 98f, 21f, 6f);
+        } else if (hasBoost) {
+            shape.setColor(0.84f, 0.56f, 0.10f, 0.95f);
+            UiStyle.drawRoundedRect(shape, 276f, 467f, 98f, 26f, 7f);
+        } else if (hasSlow) {
+            shape.setColor(0.16f, 0.54f, 0.78f, 0.95f);
+            UiStyle.drawRoundedRect(shape, 276f, 467f, 98f, 26f, 7f);
+        }
+
         UiStyle.drawButton(shape, hudPauseBtn, 0.18f, 0.50f, 0.22f, hoverPause, true);
         UiStyle.drawButton(shape, hudMuteBtn,
                 isMuted ? 0.64f : 0.54f,
@@ -614,6 +640,22 @@ public class Main extends ApplicationAdapter {
         font.getData().setScale(0.26f);
         font.setColor(UiStyle.TEXT_GOLD);
         font.draw(batch, "Score: " + gamePanel.getScore() + "   |   Stage " + gamePanel.getStage(), 16, 473);
+
+        // Teks sisa detik Power-Up aktif di HUD atas
+        if (hasBoost && hasSlow) {
+            font.getData().setScale(0.18f);
+            font.setColor(Color.WHITE);
+            font.draw(batch, "BOOST " + MathUtils.ceil(boostLeft) + "s", 276f, 498f, 98f, Align.center, false);
+            font.draw(batch, "SLOW " + MathUtils.ceil(slowLeft) + "s", 276f, 473f, 98f, Align.center, false);
+        } else if (hasBoost) {
+            font.getData().setScale(0.20f);
+            font.setColor(Color.WHITE);
+            font.draw(batch, "BOOST " + MathUtils.ceil(boostLeft) + "s", 276f, 486f, 98f, Align.center, false);
+        } else if (hasSlow) {
+            font.getData().setScale(0.20f);
+            font.setColor(Color.WHITE);
+            font.draw(batch, "SLOW " + MathUtils.ceil(slowLeft) + "s", 276f, 486f, 98f, Align.center, false);
+        }
 
         UiStyle.drawButtonLabel(batch, font, "PAUSE", hudPauseBtn, 0.20f, hoverPause, true);
         UiStyle.drawButtonLabel(batch, font, isMuted ? "UNMUTE" : "MUTE", hudMuteBtn, 0.19f, hoverMute, true);
@@ -658,14 +700,70 @@ public class Main extends ApplicationAdapter {
         }
     }
 
+    private void renderStage2Banner(float progress) {
+        float fade;
+        if (progress < 0.18f) {
+            fade = progress / 0.18f;
+        } else if (progress > 0.78f) {
+            fade = (1f - progress) / 0.22f;
+        } else {
+            fade = 1f;
+        }
+        fade = MathUtils.clamp(fade, 0f, 1f);
+        if (fade <= 0.01f) return;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shape.setProjectionMatrix(camera.combined);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        shape.setColor(0.06f, 0.14f, 0.09f, 0.84f * fade);
+        UiStyle.drawRoundedRect(shape, 126f, 184f, 388f, 88f, 14f);
+        shape.setColor(0.88f, 0.72f, 0.30f, 0.92f * fade);
+        UiStyle.drawRoundedRect(shape, 130f, 188f, 380f, 80f, 12f);
+        shape.setColor(0.10f, 0.25f, 0.16f, 0.96f * fade);
+        UiStyle.drawRoundedRect(shape, 133f, 191f, 374f, 74f, 10f);
+        shape.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        font.getData().setScale(0.46f);
+        font.setColor(0.05f, 0.10f, 0.06f, 0.70f * fade);
+        font.draw(batch, "STAGE 2!", 132f, 254f, 380f, Align.center, false);
+        font.setColor(1f, 0.90f, 0.44f, fade);
+        font.draw(batch, "STAGE 2!", 130f, 256f, 380f, Align.center, false);
+
+        font.getData().setScale(0.21f);
+        font.setColor(0.88f, 0.96f, 0.86f, fade);
+        font.draw(batch, "Arena Diperluas & Rintangan Bertambah!", 130f, 214f, 380f, Align.center, false);
+        font.getData().setScale(UiStyle.DEFAULT_FONT_SCALE);
+        font.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    private String getHighScorePrefKey() {
+        if (currentSession != null && currentSession.getUsername() != null && !currentSession.getUsername().trim().isEmpty()) {
+            return "highScore_" + currentSession.getUsername().trim().toLowerCase();
+        }
+        return "highScore";
+    }
+
+    private void loadHighScoreForCurrentSession() {
+        highScore = prefs.getInteger(getHighScorePrefKey(), 0);
+    }
+
+    private void saveHighScoreIfBeaten(int candidateScore) {
+        if (candidateScore > highScore) {
+            highScore = candidateScore;
+            prefs.putInteger(getHighScorePrefKey(), highScore);
+            prefs.flush();
+        }
+    }
+
     private void onGameOverReached() {
         scoreSubmitted = true;
         int finalScore = gamePanel.getScore();
-        if (finalScore > highScore) {
-            highScore = finalScore;
-            prefs.putInteger("highScore", highScore);
-            prefs.flush();
-        }
+        saveHighScoreIfBeaten(finalScore);
 
         leaderboardOverlay.setLoading("Menyimpan skor ke database...");
         backend.submitScore(currentSession, finalScore, new BackendFacade.ResultCallback<ScoreEntry>() {
@@ -691,6 +789,16 @@ public class Main extends ApplicationAdapter {
         backend.fetchLeaderboard(LEADERBOARD_LIMIT, new BackendFacade.ResultCallback<List<ScoreEntry>>() {
             @Override
             public void onSuccess(List<ScoreEntry> entries) {
+                if (currentSession != null && currentSession.getUsername() != null && entries != null) {
+                    for (int i = 0; i < entries.size(); i++) {
+                        ScoreEntry entry = entries.get(i);
+                        if (entry.getPlayerName() != null
+                                && currentSession.getUsername().equalsIgnoreCase(entry.getPlayerName())) {
+                            saveHighScoreIfBeaten(entry.getPoint());
+                            break;
+                        }
+                    }
+                }
                 leaderboardOverlay.setEntries(entries, successBanner);
             }
         }, new BackendFacade.ErrorCallback() {
@@ -703,6 +811,7 @@ public class Main extends ApplicationAdapter {
 
     private void logoutToAuth() {
         currentSession = null;
+        highScore = 0;
         paused = false;
         scoreSubmitted = false;
         leaderboardOverlay.clear();

@@ -123,6 +123,9 @@ public class GamePanel {
         float y;
         float life;
         float maxLife;
+        float r = 1f;
+        float g = 0.95f;
+        float b = 0.40f;
     }
 
     private static class EatSpark {
@@ -133,7 +136,9 @@ public class GamePanel {
         float life;
         float maxLife;
         float size;
-        boolean golden;
+        float r;
+        float g;
+        float b;
     }
 
     private final SpriteBatch batch;
@@ -607,7 +612,11 @@ public class GamePanel {
         // 6-8. Power-Up: Boost, Shrink, Slow
         for (TimedPowerUp powerUp : powerUps) {
             if (powerUp.active && head.equals(powerUp.position)) {
+                Position pickupPos = powerUp.position;
                 applyPowerUp(powerUp.type);
+                if (pickupPos != null) {
+                    spawnPowerUpEffect(pickupPos, powerUp.type);
+                }
                 audio.playGetItem();
                 powerUp.deactivate();
             }
@@ -1592,18 +1601,45 @@ public class GamePanel {
     }
 
     private void spawnAppleEatEffect(Position tilePos, int points) {
+        spawnFloatingEffect(tilePos, "+" + points, 1f, 0.95f, 0.40f, 1f, 0.35f, 0.25f, 14);
+    }
+
+    private void spawnPowerUpEffect(Position tilePos, PowerUpType type) {
+        switch (type) {
+            case BOOST:
+                spawnFloatingEffect(tilePos, "BOOST!", 1f, 0.84f, 0.22f, 1f, 0.56f, 0.14f, 12);
+                break;
+            case SHRINK:
+                spawnFloatingEffect(tilePos, "SHRINK!", 0.34f, 0.94f, 1f, 0.18f, 0.68f, 0.98f, 12);
+                break;
+            case SLOW:
+                spawnFloatingEffect(tilePos, "SLOW!", 0.58f, 0.88f, 1f, 0.34f, 0.62f, 0.98f, 12);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void spawnFloatingEffect(
+            Position tilePos,
+            String text,
+            float r1, float g1, float b1,
+            float r2, float g2, float b2,
+            int sparkCount) {
         float cx = (tilePos.x() + 0.5f) * TILE_SIZE;
         float cy = (tilePos.y() + 0.5f) * TILE_SIZE;
 
         ScorePopup popup = new ScorePopup();
-        popup.text = "+" + points;
+        popup.text = text;
         popup.x = cx;
         popup.y = cy + 12f;
-        popup.maxLife = 0.85f;
+        popup.maxLife = 0.90f;
         popup.life = popup.maxLife;
+        popup.r = r1;
+        popup.g = g1;
+        popup.b = b1;
         scorePopups.add(popup);
 
-        int sparkCount = 14;
         for (int i = 0; i < sparkCount; i++) {
             EatSpark spark = new EatSpark();
             float angle = (MathUtils.PI2 * i) / sparkCount + MathUtils.random(-0.18f, 0.18f);
@@ -1615,7 +1651,15 @@ public class GamePanel {
             spark.maxLife = MathUtils.random(0.30f, 0.55f);
             spark.life = spark.maxLife;
             spark.size = MathUtils.random(2.4f, 4.8f);
-            spark.golden = (i % 2 == 0);
+            if (i % 2 == 0) {
+                spark.r = r1;
+                spark.g = g1;
+                spark.b = b1;
+            } else {
+                spark.r = r2;
+                spark.g = g2;
+                spark.b = b2;
+            }
             eatSparks.add(spark);
         }
     }
@@ -1650,11 +1694,7 @@ public class GamePanel {
             for (int i = 0; i < eatSparks.size(); i++) {
                 EatSpark spark = eatSparks.get(i);
                 float alpha = MathUtils.clamp(spark.life / spark.maxLife, 0f, 1f);
-                if (spark.golden) {
-                    shapeRenderer.setColor(1f, 0.90f, 0.30f, alpha);
-                } else {
-                    shapeRenderer.setColor(1f, 0.35f, 0.25f, alpha);
-                }
+                shapeRenderer.setColor(spark.r, spark.g, spark.b, alpha);
                 shapeRenderer.circle(originX + spark.x, originY + spark.y, spark.size * alpha, 10);
             }
             shapeRenderer.end();
@@ -1666,14 +1706,14 @@ public class GamePanel {
             for (int i = 0; i < scorePopups.size(); i++) {
                 ScorePopup popup = scorePopups.get(i);
                 float alpha = MathUtils.clamp((popup.life / popup.maxLife) * 1.4f, 0f, 1f);
-                float drawX = originX + popup.x - 24f;
+                float drawX = originX + popup.x - 40f;
                 float drawY = originY + popup.y;
 
                 popupFont.setColor(0.08f, 0.05f, 0.02f, 0.85f * alpha);
-                popupFont.draw(batch, popup.text, drawX + 1.5f, drawY - 1.5f, 48f, Align.center, false);
+                popupFont.draw(batch, popup.text, drawX + 1.5f, drawY - 1.5f, 80f, Align.center, false);
 
-                popupFont.setColor(1f, 0.95f, 0.40f, alpha);
-                popupFont.draw(batch, popup.text, drawX, drawY, 48f, Align.center, false);
+                popupFont.setColor(popup.r, popup.g, popup.b, alpha);
+                popupFont.draw(batch, popup.text, drawX, drawY, 80f, Align.center, false);
             }
             popupFont.setColor(Color.WHITE);
             batch.end();
@@ -1734,6 +1774,19 @@ public class GamePanel {
 
     public boolean isZooming() {
         return zoomTimer > 0f;
+    }
+
+    public float getZoomProgress() {
+        if (zoomTimer <= 0f) return 1f;
+        return MathUtils.clamp(1f - (zoomTimer / STAGE2_ZOOM_SECONDS), 0f, 1f);
+    }
+
+    public float getBoostRemainingSeconds() {
+        return boostTimer;
+    }
+
+    public float getSlowRemainingSeconds() {
+        return slowTimer;
     }
 
     public boolean isExplosionActive() {

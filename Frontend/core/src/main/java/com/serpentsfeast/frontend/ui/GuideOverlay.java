@@ -52,21 +52,21 @@ public class GuideOverlay {
     };
 
     private static final String[] ITEM_TITLES = new String[] {
-        "Apel (+10 Poin)",
-        "Power-Up: Boost",
+        "Apel (+10 Poin | Stage 2 di Skor 200)",
+        "Power-Up: Boost (10 Detik)",
         "Power-Up: Body Shrinkage",
-        "Power-Up: Time Slows Down",
+        "Power-Up: Time Slows Down (10 Detik)",
         "Rintangan: Batu Statis & Patroli",
-        "Rintangan: Bom Waktu (5 Detik)"
+        "Rintangan: Bom Waktu (4 Detik)"
     };
 
     private static final String[] ITEM_DESCS = new String[] {
-        "Memperpanjang ular +1 segmen dan menambah skor.",
-        "Mempercepat laju gerak ular untuk bermanuver cepat.",
+        "Memperpanjang ular +1 segmen; skor 200 membuka arena Stage 2.",
+        "Mempercepat laju gerak ular sementara (memudar dalam 10 detik).",
         "Menyusutkan panjang tubuh ular sebanyak 2 segmen.",
-        "Memperlambat laju gerak ular agar lebih mudah dikontrol.",
+        "Memperlambat laju gerak ular selama 10 detik agar mudah belok.",
         "Tabrakan fatal: ular memantul mundur & pusing (Game Over).",
-        "Meledak di zona merah 3x3 petak! Jauhi sebelum habis."
+        "Meledak di zona merah 3x3 petak! Di Stage 2 ada 2 bom aktif."
     };
 
     public boolean isOpen() {
