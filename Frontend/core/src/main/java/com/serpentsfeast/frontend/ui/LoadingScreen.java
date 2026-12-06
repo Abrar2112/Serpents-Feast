@@ -302,8 +302,8 @@ public class LoadingScreen {
                 beginFinish();
             }
         } else {
-            // Asimtotik halus 0% -> 90% sambil menunggu Render Free bangun
-            targetProgress = 0.90f * (1f - (float) Math.exp(-elapsed / 7.5f));
+            // Asimtotik halus 0% -> 92% sambil menunggu server cloud bangun dari mode sleep
+            targetProgress = 0.92f * (1f - (float) Math.exp(-elapsed / 18.0f));
         }
         visualProgress = MathUtils.lerp(visualProgress, targetProgress, Math.min(1f, delta * 6f));
 

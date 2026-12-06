@@ -166,7 +166,8 @@ public class Main extends ApplicationAdapter {
         AudioManager.getInstance().init();
         initGame();
 
-        // Mulai di layar Cover Game paling awal saat game dijalankan
+        // Mulai di layar Cover Game paling awal & langsung bangunkan server cloud di latar belakang
+        backend.warmUp();
         currentScreen = AppScreen.COVER;
         Gdx.input.setInputProcessor(null);
     }

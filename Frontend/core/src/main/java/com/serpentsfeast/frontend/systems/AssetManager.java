@@ -38,8 +38,8 @@ public class AssetManager {
         putTexture("snake_tail", "element/SnakeTail.png");
         generateSnakeCornerTextures("element/SnakeBody.png");
 
-        // Cover Game
-        putTexture("cover", "ui/cover.png");
+        // Cover Game (630x500 bukan power-of-two, wajib tanpa mipmap agar tidak hitam di WebGL/HTML5)
+        putTextureNoMipmap("cover", "ui/cover.png");
     }
 
     /**
@@ -163,6 +163,18 @@ public class AssetManager {
         Texture texture = loadFirstAvailable(candidatePaths);
         if (texture != null) {
             textures.put(key, texture);
+        }
+    }
+
+    private void putTextureNoMipmap(String key, String... candidatePaths) {
+        for (String path : candidatePaths) {
+            FileHandle handle = resolveFileHandle(path);
+            if (handle != null) {
+                Texture texture = new Texture(handle, false);
+                texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+                textures.put(key, texture);
+                return;
+            }
         }
     }
 

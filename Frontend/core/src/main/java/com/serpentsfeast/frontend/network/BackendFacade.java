@@ -249,7 +249,7 @@ public class BackendFacade {
                 onRenderThread(new Runnable() {
                     @Override
                     public void run() {
-                        onError.onError("Tidak dapat terhubung ke Server Backend (sedang bangun atau belum aktif).");
+                        onError.onError("Server cloud sedang bangun dari sleep (~30-60 dtk). Tunggu sebentar lalu coba lagi.");
                     }
                 });
             }
