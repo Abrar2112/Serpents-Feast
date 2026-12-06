@@ -169,7 +169,7 @@ Serpents-Feast/
 - **Java Development Kit (JDK) 17**
 
 ### 1. Jalankan Backend (`Backend/`)
-1. Salin file `Backend/neon.properties.example` menjadi `Backend/neon.properties` (file ini diabaikan oleh `.gitignore`), lalu isi URL JDBC, username, dan password database **Neon PostgreSQL** Anda:
+1. Salin file `Backend/neon.properties` menjadi `Backend/neon.properties` (file ini diabaikan oleh `.gitignore`), lalu isi URL JDBC, username, dan password database **Neon PostgreSQL** Anda:
    ```properties
    spring.datasource.url=jdbc:postgresql://<HOST_NEON>/neondb?sslmode=require&channelBinding=require
    spring.datasource.username=<USERNAME_NEON>
