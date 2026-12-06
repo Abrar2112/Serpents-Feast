@@ -27,6 +27,7 @@ import com.serpentsfeast.frontend.network.ScoreEntry;
 import com.serpentsfeast.frontend.network.UserSession;
 import com.serpentsfeast.frontend.systems.AssetManager;
 import com.serpentsfeast.frontend.ui.AuthScreen;
+import com.serpentsfeast.frontend.ui.CoverScreen;
 import com.serpentsfeast.frontend.ui.GamePanel;
 import com.serpentsfeast.frontend.ui.LeaderboardOverlay;
 import com.serpentsfeast.frontend.ui.LoadingScreen;
@@ -44,6 +45,7 @@ public class Main extends ApplicationAdapter {
     private enum AppScreen {
         LOADING,
         AUTH,
+        COVER,
         MENU,
         LEADERBOARD,
         PLAYING
@@ -60,6 +62,7 @@ public class Main extends ApplicationAdapter {
     private BackendFacade backend;
     private LoadingScreen loadingScreen;
     private AuthScreen authScreen;
+    private CoverScreen coverScreen;
     private LeaderboardOverlay leaderboardOverlay;
     private UserSession currentSession;
     private AppScreen currentScreen = AppScreen.LOADING;
@@ -131,6 +134,15 @@ public class Main extends ApplicationAdapter {
                 AudioManager.getInstance().playBGM();
             }
         });
+        coverScreen = new CoverScreen(viewport, new Runnable() {
+            @Override
+            public void run() {
+                setHandCursor(false);
+                currentScreen = AppScreen.LOADING;
+                Gdx.input.setInputProcessor(null);
+                loadingScreen.start();
+            }
+        });
         loadingScreen = new LoadingScreen(backend, viewport, new Runnable() {
             @Override
             public void run() {
@@ -145,10 +157,9 @@ public class Main extends ApplicationAdapter {
         AudioManager.getInstance().init();
         initGame();
 
-        // Mulai di layar Intro/Loading animasi sambil membangunkan server cloud
-        currentScreen = AppScreen.LOADING;
+        // Mulai di layar Cover Game paling awal saat game dijalankan
+        currentScreen = AppScreen.COVER;
         Gdx.input.setInputProcessor(null);
-        loadingScreen.start();
     }
 
     @Override
@@ -193,6 +204,9 @@ public class Main extends ApplicationAdapter {
                 return;
             case AUTH:
                 authScreen.render(delta, camera, batch, font);
+                return;
+            case COVER:
+                coverScreen.render(delta, camera, batch, font);
                 return;
             case MENU:
                 renderMenu();
@@ -679,6 +693,9 @@ public class Main extends ApplicationAdapter {
         }
         if (authScreen != null) {
             authScreen.dispose();
+        }
+        if (coverScreen != null) {
+            coverScreen.dispose();
         }
         if (leaderboardOverlay != null) {
             leaderboardOverlay.dispose();
