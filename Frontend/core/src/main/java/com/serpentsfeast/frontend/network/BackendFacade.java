@@ -19,8 +19,8 @@ import java.util.List;
  * Menggunakan JsonReader agar 100% aman di GWT tanpa perlu konfigurasi refleksi.
  */
 public class BackendFacade {
-    // Ganti ke URL Render HTTPS setelah deploy (contoh: "https://serpents-feast-backend.onrender.com/api")
-    public static final String BASE_URL = "http://localhost:8081/api";
+    // URL Backend Spring Boot publik (HTTPS) di SnapDeploy yang terhubung ke Neon PostgreSQL
+    public static final String BASE_URL = "https://serpents-feast-backend-a2c7e.containers.snapdeploy.app/api";
     // Timeout 45 detik untuk mengantisipasi cold start server gratis (Render + Neon)
     private static final int TIMEOUT_MS = 45000;
 
