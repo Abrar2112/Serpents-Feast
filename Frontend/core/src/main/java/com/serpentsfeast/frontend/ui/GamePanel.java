@@ -44,7 +44,8 @@ public class GamePanel {
     private static final int STAGE2_EXTRA_BOMBS = 1; // total 2 bom di stage 2
     private static final float STAGE2_BOMB_OFFSET_SECONDS = 2f;
     private static final float STAGE2_STONE_INTERVAL = 0.24f;
-    private static final int STAGE2_SAFE_DISTANCE = 5;
+    // Jarak minimal (tile, Chebyshev) antara bom/obstacle baru dengan seluruh segmen badan ular
+    private static final int OBSTACLE_MIN_SNAKE_DISTANCE = 3;
     public static final int OFFSET_X = 0;
     public static final int OFFSET_Y = 0;
     private static final float BOUNCE_DURATION = 0.18f;
@@ -241,8 +242,8 @@ public class GamePanel {
         }
 
         apple.respawn(randomFreePosition(false));
-        wall.reset(randomFreePosition(true));
-        bomb.reset(randomFreePosition(true));
+        wall.reset(randomObstaclePosition());
+        bomb.reset(randomObstaclePosition());
         relocateMovingStoneRandomly();
         for (TimedPowerUp powerUp : powerUps) {
             powerUp.spawn(randomFreePosition(false));
@@ -303,7 +304,7 @@ public class GamePanel {
     }
 
     private void updateObstacles(float delta) {
-        movingStone.update(delta);
+        movingStone.update(delta, createMovingStoneBlocker(movingStone));
         if (movingStone.hitsSnake(snake)) {
             movingStone.onCollision(snake);
             triggerCrash(false);
@@ -311,7 +312,7 @@ public class GamePanel {
         }
 
         for (MovingObstacle stone : extraStones) {
-            stone.update(delta);
+            stone.update(delta, createMovingStoneBlocker(stone));
             if (stone.hitsSnake(snake)) {
                 stone.onCollision(snake);
                 triggerCrash(false);
@@ -322,9 +323,9 @@ public class GamePanel {
         stoneTimer += delta;
         if (stoneTimer >= OBSTACLE_RELOCATE_SECONDS) {
             stoneTimer = 0f;
-            wall.reset(randomFreePosition(true));
+            wall.reset(randomObstaclePosition());
             for (Wall extra : extraWalls) {
-                extra.reset(randomSafePosition());
+                extra.reset(randomObstaclePosition());
             }
         }
 
@@ -347,6 +348,53 @@ public class GamePanel {
         }
     }
 
+    /**
+     * Mencegah batu bergerak menginjak/menimpa apel, power-up, bom, batu statis, atau batu bergerak lain.
+     */
+    private MovingObstacle.TileBlocker createMovingStoneBlocker(final MovingObstacle self) {
+        return new MovingObstacle.TileBlocker() {
+            @Override
+            public boolean isBlocked(Position candidate) {
+                if (candidate == null) {
+                    return true;
+                }
+                if (apple.isActive() && candidate.equals(apple.getPosition())) {
+                    return true;
+                }
+                for (TimedPowerUp powerUp : powerUps) {
+                    if (powerUp.active && candidate.equals(powerUp.position)) {
+                        return true;
+                    }
+                }
+                if (wall.isActive() && candidate.equals(wall.getPosition())) {
+                    return true;
+                }
+                if (bomb.isActive() && candidate.equals(bomb.getPosition())) {
+                    return true;
+                }
+                for (Wall extra : extraWalls) {
+                    if (extra.isActive() && candidate.equals(extra.getPosition())) {
+                        return true;
+                    }
+                }
+                for (ExtraBomb extra : extraBombs) {
+                    if (extra.bomb.isActive() && candidate.equals(extra.bomb.getPosition())) {
+                        return true;
+                    }
+                }
+                if (movingStone != self && movingStone.isActive() && candidate.equals(movingStone.getPosition())) {
+                    return true;
+                }
+                for (MovingObstacle other : extraStones) {
+                    if (other != self && other.isActive() && candidate.equals(other.getPosition())) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        };
+    }
+
     private void updateBomb(float delta) {
         if (bomb.isActive()) {
             bomb.update(delta);
@@ -357,7 +405,7 @@ public class GamePanel {
             bombRespawnTimer += delta;
             if (bombRespawnTimer >= BOMB_RESPAWN_DELAY_SECONDS) {
                 bombRespawnTimer = 0f;
-                bomb.reset(randomFreePosition(true));
+                bomb.reset(randomObstaclePosition());
             }
         }
     }
@@ -374,7 +422,7 @@ public class GamePanel {
                 extra.respawnTimer += delta;
                 if (extra.respawnTimer >= BOMB_RESPAWN_DELAY_SECONDS) {
                     extra.respawnTimer = 0f;
-                    extra.bomb.reset(randomSafePosition());
+                    extra.bomb.reset(randomObstaclePosition());
                 }
             }
             if (gameOver) {
@@ -418,63 +466,63 @@ public class GamePanel {
     }
 
     private void relocatePatrolRandomly(MovingObstacle obstacle) {
+        // Nonaktifkan sementara agar jalur lama tidak menghalangi pencarian jalur patroli baru
+        obstacle.setActive(false);
         int maxAttempts = gridCols * gridRows * 4;
-        for (int attempt = 0; attempt < maxAttempts; attempt++) {
-            boolean horizontal = MathUtils.randomBoolean();
-            int minX;
-            int maxX;
-            int minY;
-            int maxY;
-            Position t0;
-            Position t1;
-            Position t2;
+        for (int minDist = OBSTACLE_MIN_SNAKE_DISTANCE; minDist >= 0; minDist--) {
+            boolean avoidFront = minDist > 0;
+            for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                boolean horizontal = MathUtils.randomBoolean();
+                int minX;
+                int maxX;
+                int minY;
+                int maxY;
+                Position t0;
+                Position t1;
+                Position t2;
 
-            if (horizontal) {
-                int x0 = MathUtils.random(PLAY_MIN_X, playMaxX - MOVING_PATROL_TILES + 1);
-                int y0 = MathUtils.random(PLAY_MIN_Y, playMaxY);
-                minX = x0;
-                maxX = x0 + MOVING_PATROL_TILES - 1;
-                minY = y0;
-                maxY = y0;
-                t0 = new Position(x0, y0);
-                t1 = new Position(x0 + 1, y0);
-                t2 = new Position(x0 + 2, y0);
-            } else {
-                int x0 = MathUtils.random(PLAY_MIN_X, playMaxX);
-                int y0 = MathUtils.random(PLAY_MIN_Y, playMaxY - MOVING_PATROL_TILES + 1);
-                minX = x0;
-                maxX = x0;
-                minY = y0;
-                maxY = y0 + MOVING_PATROL_TILES - 1;
-                t0 = new Position(x0, y0);
-                t1 = new Position(x0, y0 + 1);
-                t2 = new Position(x0, y0 + 2);
-            }
+                if (horizontal) {
+                    int x0 = MathUtils.random(PLAY_MIN_X, playMaxX - MOVING_PATROL_TILES + 1);
+                    int y0 = MathUtils.random(PLAY_MIN_Y, playMaxY);
+                    minX = x0;
+                    maxX = x0 + MOVING_PATROL_TILES - 1;
+                    minY = y0;
+                    maxY = y0;
+                    t0 = new Position(x0, y0);
+                    t1 = new Position(x0 + 1, y0);
+                    t2 = new Position(x0 + 2, y0);
+                } else {
+                    int x0 = MathUtils.random(PLAY_MIN_X, playMaxX);
+                    int y0 = MathUtils.random(PLAY_MIN_Y, playMaxY - MOVING_PATROL_TILES + 1);
+                    minX = x0;
+                    maxX = x0;
+                    minY = y0;
+                    maxY = y0 + MOVING_PATROL_TILES - 1;
+                    t0 = new Position(x0, y0);
+                    t1 = new Position(x0, y0 + 1);
+                    t2 = new Position(x0, y0 + 2);
+                }
 
-            if (!isPositionBlocked(t0, true)
-                    && !isPositionBlocked(t1, true)
-                    && !isPositionBlocked(t2, true)) {
-                boolean startFromMin = MathUtils.randomBoolean();
-                Position startPos = startFromMin ? t0 : t2;
-                Direction dir = horizontal
-                        ? (startFromMin ? Direction.RIGHT : Direction.LEFT)
-                        : (startFromMin ? Direction.UP : Direction.DOWN);
-                obstacle.relocatePatrol(startPos, dir, minX, maxX, minY, maxY);
-                return;
+                if (!isPositionBlocked(t0, avoidFront)
+                        && !isPositionBlocked(t1, avoidFront)
+                        && !isPositionBlocked(t2, avoidFront)
+                        && isFarEnoughFromSnake(t0, minDist)
+                        && isFarEnoughFromSnake(t1, minDist)
+                        && isFarEnoughFromSnake(t2, minDist)) {
+                    boolean startFromMin = MathUtils.randomBoolean();
+                    Position startPos = startFromMin ? t0 : t2;
+                    Direction dir = horizontal
+                            ? (startFromMin ? Direction.RIGHT : Direction.LEFT)
+                            : (startFromMin ? Direction.UP : Direction.DOWN);
+                    obstacle.relocatePatrol(startPos, dir, minX, maxX, minY, maxY);
+                    return;
+                }
             }
         }
 
-        Position fallback = randomFreePosition(true);
-        boolean horizontal = MathUtils.randomBoolean();
-        if (horizontal) {
-            int minX = Math.min(fallback.x(), playMaxX - MOVING_PATROL_TILES + 1);
-            Direction dir = fallback.x() == minX ? Direction.RIGHT : Direction.LEFT;
-            obstacle.relocatePatrol(fallback, dir, minX, minX + MOVING_PATROL_TILES - 1, fallback.y(), fallback.y());
-        } else {
-            int minY = Math.min(fallback.y(), playMaxY - MOVING_PATROL_TILES + 1);
-            Direction dir = fallback.y() == minY ? Direction.UP : Direction.DOWN;
-            obstacle.relocatePatrol(fallback, dir, fallback.x(), fallback.x(), minY, minY + MOVING_PATROL_TILES - 1);
-        }
+        // Fallback super aman: tempatkan di 1 petak kosong yang aman tanpa memperluas jalur ke atas apel/item
+        Position fallback = randomObstaclePosition();
+        obstacle.relocatePatrol(fallback, Direction.RIGHT, fallback.x(), fallback.x(), fallback.y(), fallback.y());
     }
 
     private void updatePowerUps(float delta) {
@@ -664,6 +712,53 @@ public class GamePanel {
         return candidate;
     }
 
+    /**
+     * Memilih posisi kosong untuk bom/obstacle dengan jarak minimal 3 tile dari seluruh segmen badan ular.
+     * Jika arena sangat penuh, jarak diturunkan bertahap (3 -> 2 -> 1 -> 0) agar game tidak pernah hang.
+     */
+    private Position randomObstaclePosition() {
+        int maxAttempts = gridCols * gridRows * 4;
+        for (int minDist = OBSTACLE_MIN_SNAKE_DISTANCE; minDist >= 1; minDist--) {
+            for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                Position candidate = new Position(
+                    MathUtils.random(PLAY_MIN_X, playMaxX),
+                    MathUtils.random(PLAY_MIN_Y, playMaxY)
+                );
+                if (!isPositionBlocked(candidate, true) && isFarEnoughFromSnake(candidate, minDist)) {
+                    return candidate;
+                }
+            }
+            // Scan deterministik agar pasti ketemu jika masih ada petak valid pada jarak minDist
+            List<Position> validTiles = new ArrayList<>();
+            for (int x = PLAY_MIN_X; x <= playMaxX; x++) {
+                for (int y = PLAY_MIN_Y; y <= playMaxY; y++) {
+                    Position candidate = new Position(x, y);
+                    if (!isPositionBlocked(candidate, true) && isFarEnoughFromSnake(candidate, minDist)) {
+                        validTiles.add(candidate);
+                    }
+                }
+            }
+            if (!validTiles.isEmpty()) {
+                return validTiles.get(MathUtils.random(validTiles.size() - 1));
+            }
+        }
+        return randomFreePosition(true);
+    }
+
+    private boolean isFarEnoughFromSnake(Position candidate, int minDistance) {
+        if (minDistance <= 0) {
+            return true;
+        }
+        for (Position segment : snake.getBody()) {
+            int dx = Math.abs(candidate.x() - segment.x());
+            int dy = Math.abs(candidate.y() - segment.y());
+            if (Math.max(dx, dy) < minDistance) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private boolean isPositionBlocked(Position candidate, boolean avoidFrontOfHead) {
         if (snake.occupies(candidate)) {
             return true;
@@ -675,7 +770,8 @@ public class GamePanel {
                 || (bomb.isActive() && candidate.equals(bomb.getPosition()))) {
             return true;
         }
-        if (movingStone.isActive() && candidate.equals(movingStone.getPosition())) {
+        // Blokir seluruh jalur patroli batu gerak agar apel, power-up, & item lain tidak muncul di lintasan batu
+        if (movingStone.occupiesPatrol(candidate)) {
             return true;
         }
         for (TimedPowerUp powerUp : powerUps) {
@@ -684,12 +780,12 @@ public class GamePanel {
             }
         }
         for (Wall extra : extraWalls) {
-            if (candidate.equals(extra.getPosition())) {
+            if (extra.isActive() && candidate.equals(extra.getPosition())) {
                 return true;
             }
         }
         for (MovingObstacle stone : extraStones) {
-            if (candidate.equals(stone.getPosition())) {
+            if (stone.occupiesPatrol(candidate)) {
                 return true;
             }
         }
@@ -704,13 +800,18 @@ public class GamePanel {
             if (dir != null) {
                 Position ahead1 = head.move(dir);
                 Position ahead2 = ahead1.move(dir);
-                if (candidate.equals(ahead1) || candidate.equals(ahead2)) {
+                Position ahead3 = ahead2.move(dir);
+                if (candidate.equals(ahead1) || candidate.equals(ahead2) || candidate.equals(ahead3)) {
                     return true;
                 }
             }
             Direction nextDir = snake.getNextDirection();
-            if (nextDir != null && candidate.equals(head.move(nextDir))) {
-                return true;
+            if (nextDir != null) {
+                Position next1 = head.move(nextDir);
+                Position next2 = next1.move(nextDir);
+                if (candidate.equals(next1) || candidate.equals(next2)) {
+                    return true;
+                }
             }
         }
         return false;
@@ -731,10 +832,10 @@ public class GamePanel {
 
         movingStone.setMoveInterval(STAGE2_STONE_INTERVAL);
         for (int i = 0; i < STAGE2_EXTRA_WALLS; i++) {
-            extraWalls.add(new Wall(randomSafePosition()));
+            extraWalls.add(new Wall(randomObstaclePosition()));
         }
         for (int i = 0; i < STAGE2_EXTRA_MOVING_STONES; i++) {
-            MovingObstacle stone = new MovingObstacle(randomSafePosition(), Direction.RIGHT, STAGE2_STONE_INTERVAL);
+            MovingObstacle stone = new MovingObstacle(randomObstaclePosition(), Direction.RIGHT, STAGE2_STONE_INTERVAL);
             relocatePatrolRandomly(stone);
             extraStones.add(stone);
         }
@@ -745,20 +846,6 @@ public class GamePanel {
             extra.respawnTimer = BOMB_RESPAWN_DELAY_SECONDS - STAGE2_BOMB_OFFSET_SECONDS * (i + 1);
             extraBombs.add(extra);
         }
-    }
-
-    // Posisi kosong yang tidak terlalu dekat kepala ular, supaya rintangan baru tidak muncul mendadak
-    private Position randomSafePosition() {
-        Position head = snake.getHead();
-        Position candidate = randomFreePosition(true);
-        for (int attempt = 0; attempt < 20; attempt++) {
-            int distance = Math.abs(candidate.x() - head.x()) + Math.abs(candidate.y() - head.y());
-            if (distance >= STAGE2_SAFE_DISTANCE) {
-                break;
-            }
-            candidate = randomFreePosition(true);
-        }
-        return candidate;
     }
 
     // Membuat map besar dari arena.tmx: tepi tetap jadi tepi, bagian dalam diulang

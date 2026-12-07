@@ -43,7 +43,7 @@ public class Main extends ApplicationAdapter {
     // Ukuran resolusi virtual dunia game
     public static final float VIRTUAL_WIDTH = 640f;
     public static final float VIRTUAL_HEIGHT = 512f;
-    private static final int LEADERBOARD_LIMIT = 10;
+    private static final int LEADERBOARD_LIMIT = 15;
 
     private enum AppScreen {
         LOADING,

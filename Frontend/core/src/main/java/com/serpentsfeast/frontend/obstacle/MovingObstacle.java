@@ -10,6 +10,10 @@ import com.serpentsfeast.frontend.model.Snake;
  */
 public class MovingObstacle extends Obstacle {
 
+    public interface TileBlocker {
+        boolean isBlocked(Position position);
+    }
+
     private Direction direction;
     private float moveInterval;
     private float moveTimer;
@@ -42,27 +46,39 @@ public class MovingObstacle extends Obstacle {
 
     @Override
     public void update(float deltaTime) {
+        update(deltaTime, null);
+    }
+
+    public void update(float deltaTime, TileBlocker blocker) {
         if (!active) return;
 
         moveTimer += deltaTime;
         while (moveTimer >= moveInterval) {
             moveTimer -= moveInterval;
-            step();
+            step(blocker);
         }
     }
 
-    //Melangkah 1 kotak grid sesuai arah saat ini, atau berbalik jika mencapai batas area patroli.
+    // Melangkah 1 kotak grid sesuai arah saat ini, atau berbalik jika mencapai batas patroli / terhalang item.
     public void step() {
+        step(null);
+    }
+
+    public void step(TileBlocker blocker) {
         Position next = position.move(direction);
-        if (!isWithinBounds(next)) {
+        if (!isWithinBounds(next) || (blocker != null && blocker.isBlocked(next))) {
             reverseDirection();
             Position bounced = position.move(direction);
-            if (isWithinBounds(bounced)) {
+            if (isWithinBounds(bounced) && (blocker == null || !blocker.isBlocked(bounced))) {
                 position = bounced;
             }
         } else {
             position = next;
         }
+    }
+
+    public boolean occupiesPatrol(Position p) {
+        return active && p != null && isWithinBounds(p);
     }
 
     private boolean isWithinBounds(Position p) {
